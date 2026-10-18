@@ -133,7 +133,7 @@ struct ProfileView: View {
             return URL(string: str)
         }
         let stored = UserDefaults.standard.string(forKey: "prism.backendURL") ?? ""
-        let backend = stored.isEmpty ? "https://prism-music-virid.vercel.app" : stored
+        let backend = stored.isEmpty ? "https://prismmusic.onrender.com" : stored
         var cleanBackend = backend.trimmingCharacters(in: .whitespacesAndNewlines)
         if cleanBackend.hasSuffix("/") {
             cleanBackend.removeLast()

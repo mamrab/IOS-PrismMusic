@@ -157,7 +157,7 @@ func proxyArtworkURL(_ originalURL: URL?) -> URL? {
     let urlString = originalURL.absoluteString
     if urlString.contains("sndcdn.com") {
         let stored = UserDefaults.standard.string(forKey: "prism.backendURL") ?? ""
-        let backend = stored.isEmpty ? "https://prism-music-virid.vercel.app" : stored
+        let backend = stored.isEmpty ? "https://prismmusic.onrender.com" : stored
         var cleanBackend = backend.trimmingCharacters(in: .whitespacesAndNewlines)
         if cleanBackend.hasSuffix("/") {
             cleanBackend.removeLast()
