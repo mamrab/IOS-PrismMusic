@@ -577,17 +577,10 @@ final class APIClient {
 
     // MARK: - Failover & Request plumbing
 
+    /// The server is the user's choice in Settings, so a failed request no
+    /// longer moves the app to the other one; it just gets retried.
     func rotateHost() {
-        let currentHost = settings.backendURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        let nextHost: String
-        if let idx = APIConfig.hosts.firstIndex(of: currentHost) {
-            let nextIdx = (idx + 1) % APIConfig.hosts.count
-            nextHost = APIConfig.hosts[nextIdx]
-        } else {
-            nextHost = APIConfig.hosts[0]
-        }
-        settings.backendURL = nextHost
-        DebugLogger.shared.append("[APIClient] Switched active host to: \(nextHost)")
+        DebugLogger.shared.append("[APIClient] Request to \(settings.backendURL) failed, retrying")
     }
 
     private func executeWithFailover<T: Decodable>(

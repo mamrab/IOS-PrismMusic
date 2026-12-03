@@ -24,15 +24,26 @@ struct AccountView: View {
                     ProfileView(userId: app.settings.userId)
                 } else {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 20) {
-                            header
+                        VStack(alignment: .leading, spacing: 0) {
+                            ViewHeader(title: "Аккаунт", meta: "Войдите или зарегистрируйтесь")
+
+                            SegmentedTabs(
+                                tabs: [
+                                    SegmentedTab(id: AuthMode.login, label: "Вход"),
+                                    SegmentedTab(id: AuthMode.register, label: "Регистрация")
+                                ],
+                                selection: $authMode
+                            )
+                            .padding(.bottom, 16)
+
                             authCard
+                                .padding(.horizontal, Theme.Layout.screenInset)
                         }
-                        .padding(.horizontal, Theme.Layout.screenInset)
-                        .padding(.top, 20)
-                        .padding(.bottom, 140)
+                        .padding(.top, 12)
+                        .padding(.bottom, Theme.Layout.bottomClearance)
                     }
                     .scrollIndicators(.hidden)
+                    .scrollDismissesKeyboard(.interactively)
                 }
             }
             .navigationBarHidden(true)
@@ -49,102 +60,65 @@ struct AccountView: View {
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Аккаунт")
-                .font(Theme.Typography.largeTitle)
-                .foregroundStyle(.white)
-            Text(app.settings.isLoggedIn ? "Управление профилем PrismMusic" : "Войдите или зарегистрируйтесь")
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-        }
-        .padding(.top, 12)
+    private var canSubmit: Bool {
+        !usernameDraft.isEmpty && !passwordDraft.isEmpty && !isAuthenticating
     }
 
-
-
     private var authCard: some View {
-        VStack(spacing: 16) {
-            Picker("Режим", selection: $authMode) {
-                Text("Вход").tag(AuthMode.login)
-                Text("Регистрация").tag(AuthMode.register)
-            }
-            .pickerStyle(.segmented)
-            .padding(.vertical, 4)
-            
+        VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Имя пользователя")
-                    .font(Theme.Typography.caption)
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.Palette.textSecondary)
                 TextField("username", text: $usernameDraft)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .padding(12)
-                    .background(Color.white.opacity(0.04))
-                    .cornerRadius(10)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                    )
-                    .foregroundStyle(.white)
-                    .tint(.white)
+                    .textContentType(.username)
+                    .authFieldStyle()
             }
-            
+
             VStack(alignment: .leading, spacing: 6) {
                 Text("Пароль")
-                    .font(Theme.Typography.caption)
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.Palette.textSecondary)
                 SecureField("••••••••", text: $passwordDraft)
-                    .padding(12)
-                    .background(Color.white.opacity(0.04))
-                    .cornerRadius(10)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                    )
-                    .foregroundStyle(.white)
-                    .tint(.white)
+                    .textContentType(authMode == .login ? UITextContentType.password : UITextContentType.newPassword)
+                    .authFieldStyle()
+                    .onSubmit {
+                        if canSubmit { performAuth() }
+                    }
             }
-            
+
             if !authError.isEmpty {
                 Text(authError)
                     .font(Theme.Typography.secondary)
-                    .foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
+                    .foregroundStyle(Theme.Palette.destructive)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            
+
             Button {
                 performAuth()
             } label: {
-                HStack {
-                    Spacer()
+                ZStack {
                     if isAuthenticating {
                         ProgressView()
-                            .tint(.white)
+                            .tint(Theme.Palette.background)
                     } else {
                         Text(authMode == .login ? "Войти" : "Зарегистрироваться")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.white)
+                            .font(.system(size: 15, weight: .semibold))
                     }
-                    Spacer()
                 }
-                .padding()
-                .background(usernameDraft.isEmpty || passwordDraft.isEmpty ? Color.white.opacity(0.06) : Color.white.opacity(0.12))
-                .cornerRadius(12)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
-                )
+                .foregroundStyle(Theme.Palette.background)
+                .frame(maxWidth: .infinity)
+                .frame(height: 46)
+                .background(Capsule().fill(Theme.Palette.textPrimary))
+                .opacity(usernameDraft.isEmpty || passwordDraft.isEmpty ? 0.5 : 1)
             }
-            .buttonStyle(.plain)
-            .disabled(usernameDraft.isEmpty || passwordDraft.isEmpty || isAuthenticating)
+            .buttonStyle(PressableStyle())
+            .disabled(!canSubmit)
+            .padding(.top, 4)
         }
-        .padding()
-        .prismGlass(cornerRadius: 16)
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-        )
+        .prismCard(padding: Theme.Layout.cardInset + 2)
     }
 
     private func performAuth() {
@@ -194,7 +168,9 @@ struct AccountView: View {
                        let errMsg = errObj["error"] as? String {
                         authError = errMsg
                     } else {
-                        authError = "Неверный логин или пароль (код \(code))"
+                        authError = authMode == .login
+                            ? "Не удалось войти (код \(code))"
+                            : "Не удалось зарегистрироваться (код \(code))"
                     }
                 } else {
                     authError = error.localizedDescription
@@ -202,5 +178,25 @@ struct AccountView: View {
             }
             isAuthenticating = false
         }
+    }
+}
+
+// MARK: - Field style
+
+private extension View {
+    func authFieldStyle() -> some View {
+        self
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous)
+                    .fill(Theme.Palette.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous)
+                    .strokeBorder(Theme.Palette.border, lineWidth: 0.5)
+            )
+            .foregroundStyle(Theme.Palette.textPrimary)
+            .tint(Theme.Palette.textPrimary)
     }
 }

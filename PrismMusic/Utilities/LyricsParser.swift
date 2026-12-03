@@ -104,7 +104,7 @@ enum LyricsParser {
                 linesWithPauses.append(LyricsLine(
                     time: 0,
                     endTime: firstLine.time - 1.0,
-                    text: "...",
+                    text: "…",
                     words: nil,
                     isPause: true
                 ))
@@ -131,7 +131,7 @@ enum LyricsParser {
                         linesWithPauses.append(LyricsLine(
                             time: singingEndTime + 0.5,
                             endTime: nextLine.time - 1.0,
-                            text: "...",
+                            text: "…",
                             words: nil,
                             isPause: true
                         ))
@@ -155,7 +155,7 @@ enum LyricsParser {
                     linesWithPauses.append(LyricsLine(
                         time: singingEndTime + 0.5,
                         endTime: duration - 1.0,
-                        text: "...",
+                        text: "…",
                         words: nil,
                         isPause: true
                     ))

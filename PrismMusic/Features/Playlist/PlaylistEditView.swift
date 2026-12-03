@@ -23,134 +23,82 @@ struct PlaylistEditView: View {
         _coverUrl = State(initialValue: playlist.cover?.absoluteString ?? "")
     }
 
+    private var isNameEmpty: Bool {
+        name.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
                 Theme.Palette.background
                     .ignoresSafeArea()
 
-                VStack(spacing: 24) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Редактировать плейлист")
-                            .font(.system(size: 24, weight: .bold))
-                            .foregroundStyle(.white)
-                        Text("Измените основные свойства плейлиста")
-                            .font(Theme.Typography.secondary)
-                            .foregroundStyle(Theme.Palette.textSecondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 24)
+                VStack(alignment: .leading, spacing: 24) {
+                    Text("Редактировать плейлист")
+                        .font(Theme.Typography.title)
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 16)
 
                     VStack(spacing: 16) {
-                        // Name
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Название")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(Theme.Palette.textSecondary)
+                        field(title: "Название") {
                             TextField("Название плейлиста", text: $name)
-                                .padding(12)
-                                .background(Color.white.opacity(0.04))
-                                .cornerRadius(10)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                                )
-                                .foregroundStyle(.white)
-                                .tint(.white)
                         }
 
-                        // Description
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Описание")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(Theme.Palette.textSecondary)
-                            TextField("Добавьте описание", text: $description)
-                                .padding(12)
-                                .background(Color.white.opacity(0.04))
-                                .cornerRadius(10)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                                )
-                                .foregroundStyle(.white)
-                                .tint(.white)
+                        field(title: "Описание") {
+                            TextField("Необязательно", text: $description)
                         }
 
-                        // Cover URL
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Ссылка на обложку")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(Theme.Palette.textSecondary)
-                            TextField("URL-ссылка на обложку (необязательно)", text: $coverUrl)
+                        field(title: "Ссылка на обложку") {
+                            TextField("https://…", text: $coverUrl)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
-                                .padding(12)
-                                .background(Color.white.opacity(0.04))
-                                .cornerRadius(10)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                                )
-                                .foregroundStyle(.white)
-                                .tint(.white)
+                                .keyboardType(.URL)
                         }
                     }
-                    .padding(.horizontal, 20)
 
                     Spacer()
 
-                    VStack(spacing: 12) {
-                        // Save Button
+                    VStack(spacing: 8) {
                         Button {
                             savePlaylist()
                         } label: {
-                            HStack {
-                                Spacer()
+                            ZStack {
                                 if isSaving {
                                     ProgressView()
-                                        .tint(.black)
+                                        .tint(Theme.Palette.background)
                                 } else {
                                     Text("Сохранить")
-                                        .fontWeight(.semibold)
-                                        .foregroundStyle(.black)
+                                        .font(.system(size: 15, weight: .semibold))
                                 }
-                                Spacer()
                             }
-                            .padding()
-                            .background(name.trimmingCharacters(in: .whitespaces).isEmpty ? Color.white.opacity(0.3) : Color.white)
-                            .cornerRadius(12)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 48)
+                            .foregroundStyle(Theme.Palette.background)
+                            .background(Capsule().fill(Theme.Palette.textPrimary))
+                            .opacity(isNameEmpty ? 0.5 : 1)
                         }
-                        .buttonStyle(.plain)
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || isSaving)
+                        .buttonStyle(PressableStyle())
+                        .disabled(isNameEmpty || isSaving)
 
-                        // Delete Button
                         if onDelete != nil {
                             Button {
                                 isShowingDeleteAlert = true
                             } label: {
-                                HStack {
-                                    Spacer()
-                                    Text("Удалить плейлист")
-                                        .fontWeight(.semibold)
-                                        .foregroundStyle(.red)
-                                    Spacer()
-                                }
-                                .padding()
-                                .background(Color.red.opacity(0.12))
-                                .cornerRadius(12)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .stroke(Color.red.opacity(0.2), lineWidth: 0.5)
-                                )
+                                Text("Удалить плейлист")
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(Theme.Palette.destructive)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 48)
+                                    .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressableStyle())
                             .disabled(isSaving)
                         }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 36)
+                    .padding(.bottom, 24)
                 }
+                .padding(.horizontal, Theme.Layout.screenInset + 4)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -158,17 +106,39 @@ struct PlaylistEditView: View {
                     Button("Отмена") {
                         dismiss()
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.Palette.textPrimary)
                 }
             }
-            .alert("Удаление плейлиста", isPresented: $isShowingDeleteAlert) {
+            .alert("Удалить плейлист?", isPresented: $isShowingDeleteAlert) {
                 Button("Удалить", role: .destructive) {
                     deletePlaylist()
                 }
                 Button("Отмена", role: .cancel) {}
             } message: {
-                Text("Вы действительно хотите удалить этот плейлист? Это действие невозможно отменить.")
+                Text("Это нельзя отменить.")
             }
+        }
+    }
+
+    private func field<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Palette.textSecondary)
+            content()
+                .font(Theme.Typography.body)
+                .padding(.horizontal, 12)
+                .frame(height: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous)
+                        .fill(Theme.Palette.surface)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous)
+                        .strokeBorder(Theme.Palette.border, lineWidth: 0.5)
+                )
+                .foregroundStyle(Theme.Palette.textPrimary)
+                .tint(Theme.Palette.textPrimary)
         }
     }
 
@@ -187,6 +157,8 @@ struct PlaylistEditView: View {
             ) {
                 onSave(updated)
                 dismiss()
+            } else {
+                NoticeCenter.shared.show("Не удалось сохранить плейлист", isError: true)
             }
             isSaving = false
         }

@@ -2,12 +2,9 @@
 //  Theme.swift
 //  PrismMusic
 //
-//  Design tokens that mirror the web app: charcoal-black canvas, white
-//  primary text, dimmed secondary text, accent gradients, animation timings.
-//
-//  Two reusable curves are exported as `Animation` constants so the whole
-//  app uses the same easing — same logic as on the web (`cubic-bezier(0.32,
-//  0.72, 0, 1)` for Apple's signature ease, plus Material standard).
+//  Design tokens copied from the web app's dark theme (app/globals.css):
+//  neutral greys, white as the primary action colour, Geist-like system
+//  type without the rounded design, and the shared easing curves.
 //
 
 import SwiftUI
@@ -17,64 +14,74 @@ enum Theme {
     // MARK: - Colours
 
     enum Palette {
-        /// Near-black canvas, slightly warmer than pure #000.
-        static let background = Color(red: 0.03, green: 0.03, blue: 0.04)
-        /// Card / panel background with subtle elevation.
-        static let surface = Color.white.opacity(0.05)
+        /// --background, oklch(0.145 0 0).
+        static let background = Color(red: 0.039, green: 0.039, blue: 0.039)
+        /// --card, oklch(0.205 0 0).
+        static let card = Color(red: 0.090, green: 0.090, blue: 0.090)
+        /// --secondary / --muted, oklch(0.269 0 0).
+        static let muted = Color(red: 0.149, green: 0.149, blue: 0.149)
+        /// Translucent fills for chips, inputs and pressed rows (foreground/6%, /8%).
+        static let surface = Color.white.opacity(0.06)
         static let surfaceElevated = Color.white.opacity(0.08)
-        /// Primary text.
-        static let textPrimary = Color.white
-        /// Secondary / supporting text.
-        static let textSecondary = Color.white.opacity(0.65)
-        /// Tertiary / labels.
-        static let textTertiary = Color.white.opacity(0.45)
-        /// Hairline borders.
+        /// --foreground.
+        static let textPrimary = Color(white: 0.98)
+        /// --muted-foreground, oklch(0.708 0 0).
+        static let textSecondary = Color(white: 0.63)
+        /// Quieter labels: counters, durations.
+        static let textTertiary = Color(white: 0.45)
+        /// --border, white at 10%.
         static let border = Color.white.opacity(0.10)
+        /// Liked heart, same rose-500 as on the web.
+        static let liked = Color(red: 0.957, green: 0.247, blue: 0.369)
+        /// --destructive.
+        static let destructive = Color(red: 0.98, green: 0.39, blue: 0.36)
     }
 
     // MARK: - Typography
 
     enum Typography {
-        /// 28pt rounded — big section titles like "Сейчас слушают".
-        static let largeTitle = Font.system(size: 28, weight: .bold, design: .rounded)
-        /// 22pt rounded — modest section titles.
-        static let title = Font.system(size: 22, weight: .semibold, design: .rounded)
-        /// 17pt — body / track titles.
-        static let body = Font.system(size: 17, weight: .medium)
-        /// 15pt — supporting copy, artist names.
-        static let secondary = Font.system(size: 15, weight: .regular)
-        /// 12pt uppercase — section labels.
-        static let caption = Font.system(size: 12, weight: .semibold).uppercaseSmallCaps()
+        /// Page title (ViewHeader), text-2xl/3xl semibold.
+        static let largeTitle = Font.system(size: 28, weight: .semibold)
+        /// Section title, text-lg semibold.
+        static let title = Font.system(size: 19, weight: .semibold)
+        /// Track titles and list rows.
+        static let body = Font.system(size: 15, weight: .medium)
+        /// Supporting copy, artist names.
+        static let secondary = Font.system(size: 14, weight: .regular)
+        /// Small labels and counters.
+        static let caption = Font.system(size: 12, weight: .medium)
     }
 
     // MARK: - Animations
 
     enum Motion {
-        /// Apple's signature smooth-scroll / page-transition easing.
-        /// Web equivalent: `cubic-bezier(0.32, 0.72, 0, 1)`.
+        /// Web: `cubic-bezier(0.32, 0.72, 0, 1)`.
         static let apple = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.5)
-        /// Slightly slower variant for big transitions (full-screen player open).
+        /// Slower variant for the full-screen player.
         static let appleLong = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.7)
-        /// Material standard easing — fallback for state changes.
-        /// Web equivalent: `cubic-bezier(0.4, 0, 0.2, 1)`.
+        /// Web: `cubic-bezier(0.4, 0, 0.2, 1)`.
         static let standard = Animation.timingCurve(0.4, 0, 0.2, 1, duration: 0.3)
-        /// Springy bounce for tactile feedback (button presses, toggles).
+        /// Button presses and toggles.
         static let snap = Animation.interpolatingSpring(stiffness: 220, damping: 22)
     }
 
     // MARK: - Layout
 
     enum Layout {
-        /// Default screen padding.
+        /// Page padding, px-4 on the web.
         static let screenInset: CGFloat = 16
-        /// Vertical rhythm between sections.
-        static let sectionSpacing: CGFloat = 24
+        /// Gap between sections.
+        static let sectionSpacing: CGFloat = 28
         /// Inner padding of cards.
-        static let cardInset: CGFloat = 12
-        /// Outer corner radius for major surfaces (cover, panel, modal).
-        static let cornerLarge: CGFloat = 20
-        /// Standard control corner radius (buttons, chips).
+        static let cardInset: CGFloat = 14
+        /// Cards, panels, sheets.
+        static let cornerLarge: CGFloat = 16
+        /// Covers in grids, inputs.
         static let cornerMedium: CGFloat = 12
+        /// Covers in track rows (rounded-md).
+        static let cornerSmall: CGFloat = 6
+        /// Room under scrolling content for the mini player and the tab bar.
+        static let bottomClearance: CGFloat = 150
     }
 }
 
@@ -89,11 +96,10 @@ enum HapticFeedback {
         generator.prepare()
         generator.impactOccurred()
     }
-    
+
     static func notification(_ type: UINotificationFeedbackGenerator.FeedbackType) {
         let generator = UINotificationFeedbackGenerator()
         generator.prepare()
         generator.notificationOccurred(type)
     }
 }
-

@@ -2,9 +2,9 @@
 //  SearchView.swift
 //  PrismMusic
 //
-//  Debounced search across all sources (Yandex + SoundCloud). Empty state
-//  shows suggestions; results render as a flat list of tracks plus a
-//  compact horizontal carousel of playlist cards when present.
+//  Debounced search across the backend's sources (SoundCloud, YouTube Music,
+//  Spotify, and Yandex Music when a token is set). Results: a horizontal row
+//  of playlist cards, then a flat list of tracks.
 //
 
 import SwiftUI
@@ -22,12 +22,10 @@ struct SearchView: View {
                 ImmersiveBackground()
                     .ignoresSafeArea()
 
-                VStack(spacing: 0) {
-                    searchField
+                VStack(alignment: .leading, spacing: 0) {
+                    ViewHeader(title: "Поиск")
 
-                    Divider()
-                        .background(Color.white.opacity(0.06))
-                        .padding(.top, 4)
+                    searchField
 
                     if !app.networkMonitor.isConnected {
                         offlinePlaceholder
@@ -61,15 +59,17 @@ struct SearchView: View {
     private var searchField: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Theme.Palette.textTertiary)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Theme.Palette.textSecondary)
 
-            TextField("Поиск треков, альбомов, артистов", text: $query)
+            TextField("Трек, артист или плейлист", text: $query)
                 .textFieldStyle(.plain)
+                .font(.system(size: 15))
                 .focused($fieldFocused)
                 .submitLabel(.search)
-                .foregroundStyle(.white)
-                .tint(.white)
+                .autocorrectionDisabled()
+                .foregroundStyle(Theme.Palette.textPrimary)
+                .tint(Theme.Palette.textPrimary)
                 .onChange(of: query) { _, newValue in
                     app.search.update(query: newValue, client: app.api)
                 }
@@ -84,19 +84,22 @@ struct SearchView: View {
                         .foregroundStyle(Theme.Palette.textTertiary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Очистить")
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .prismGlassCapsule()
+        .padding(.horizontal, 12)
+        .frame(height: 44)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous)
+                .fill(Theme.Palette.surface)
+        )
         .overlay(
-            Capsule()
-                .stroke(fieldFocused ? Color.white.opacity(0.24) : Color.white.opacity(0.08), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous)
+                .strokeBorder(fieldFocused ? Color.white.opacity(0.2) : Theme.Palette.border, lineWidth: 0.5)
         )
         .animation(.easeOut(duration: 0.15), value: fieldFocused)
         .padding(.horizontal, Theme.Layout.screenInset)
-        .padding(.top, 14)
-        .padding(.bottom, 10)
+        .padding(.bottom, 12)
     }
 
     // MARK: - Content states
@@ -107,13 +110,8 @@ struct SearchView: View {
         case .idle:
             idleState
         case .searching:
-            VStack(spacing: 12) {
-                ProgressView().tint(.white)
-                Text("Ищем «\(app.search.query)»...")
-                    .font(Theme.Typography.secondary)
-                    .foregroundStyle(Theme.Palette.textSecondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            LoadingStateView(label: "Ищем «\(app.search.query)»…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
         case .results(let tracks, let albums):
             if tracks.isEmpty && albums.isEmpty {
@@ -123,163 +121,116 @@ struct SearchView: View {
             }
 
         case .failed(let message):
-            VStack(spacing: 12) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 28))
-                    .foregroundStyle(.orange)
-                Text(message)
-                    .font(Theme.Typography.secondary)
-                    .foregroundStyle(Theme.Palette.textSecondary)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(.horizontal, 24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            EmptyStateView(
+                systemImage: "exclamationmark.triangle",
+                title: "Не удалось выполнить поиск",
+                message: message
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
     }
 
     private var idleState: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "music.note.list")
-                .font(.system(size: 48, weight: .light))
-                .foregroundStyle(Theme.Palette.textTertiary)
-            Text("Найди свои треки")
-                .font(Theme.Typography.title)
-                .foregroundStyle(.white)
-            Text("Поиск работает по Я.Музыке, SoundCloud и Spotify")
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(.horizontal, 36)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        EmptyStateView(
+            systemImage: "magnifyingglass",
+            title: "Введите запрос",
+            message: "Ищем в SoundCloud, YouTube Music и Spotify, а с токеном из настроек — и в Яндекс Музыке."
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 32, weight: .light))
-                .foregroundStyle(Theme.Palette.textTertiary)
-            Text("Ничего не найдено по запросу «\(app.search.query)»")
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(.horizontal, 36)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        EmptyStateView(
+            systemImage: "magnifyingglass",
+            title: "Ничего не найдено",
+            message: "По запросу «\(app.search.query)» ничего нет. Попробуйте написать иначе."
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func resultsList(tracks: [Track], albums: [Album]) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Theme.Layout.sectionSpacing) {
                 if !albums.isEmpty {
-                    Text("Плейлисты")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.Palette.textSecondary)
-                        .padding(.horizontal, Theme.Layout.screenInset)
-                        .padding(.top, 8)
+                    VStack(alignment: .leading, spacing: 0) {
+                        SectionHeading("Плейлисты")
 
-                    // Compact horizontal scroll — small cards (100pt wide)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 12) {
-                            ForEach(albums) { album in
-                                searchPlaylistCard(album)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(alignment: .top, spacing: 12) {
+                                ForEach(albums) { album in
+                                    searchPlaylistCard(album)
+                                }
                             }
+                            .padding(.horizontal, Theme.Layout.screenInset)
                         }
-                        .padding(.horizontal, Theme.Layout.screenInset)
                     }
-                    .frame(height: 140)
                 }
 
                 if !tracks.isEmpty {
-                    Text("Треки")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.Palette.textSecondary)
-                        .padding(.horizontal, Theme.Layout.screenInset)
-                        .padding(.top, albums.isEmpty ? 8 : 4)
+                    VStack(alignment: .leading, spacing: 0) {
+                        SectionHeading("Треки")
 
-                    LazyVStack(spacing: 0) {
-                        ForEach(tracks) { track in
-                            TrackRowView(
-                                track: track,
-                                isPlaying: app.audio.currentTrack?.id == track.id && app.audio.isPlaying,
-                                onTap: {
-                                    if let idx = tracks.firstIndex(of: track) {
-                                        app.audio.play(queue: tracks, startAt: idx)
+                        LazyVStack(spacing: 0) {
+                            ForEach(tracks) { track in
+                                TrackRowView(
+                                    track: track,
+                                    isPlaying: app.audio.currentTrack?.id == track.id && app.audio.isPlaying,
+                                    onTap: {
+                                        if let idx = tracks.firstIndex(of: track) {
+                                            app.audio.play(queue: tracks, startAt: idx)
+                                        }
+                                    },
+                                    onLikeToggle: { app.library.toggleLike(track) },
+                                    liked: app.library.isLiked(track),
+                                    onArtistTap: {
+                                        // Navigate to artist — use track's raw ID (strip source prefix)
+                                        let rawId = track.id.components(separatedBy: ":").last ?? track.id
+                                        artistDestination = ArtistDestination(
+                                            id: rawId,
+                                            name: track.artist,
+                                            source: track.source ?? .soundcloud
+                                        )
                                     }
-                                },
-                                onLikeToggle: { app.library.toggleLike(track) },
-                                liked: app.library.isLiked(track),
-                                onArtistTap: {
-                                    // Navigate to artist — use track's raw ID (strip source prefix)
-                                    let rawId = track.id.components(separatedBy: ":").last ?? track.id
-                                    artistDestination = ArtistDestination(
-                                        id: rawId,
-                                        name: track.artist,
-                                        source: track.source ?? .soundcloud
-                                    )
-                                }
-                            )
+                                )
+                            }
                         }
                     }
                 }
             }
-            .padding(.bottom, 140)
+            .padding(.top, 4)
+            .padding(.bottom, Theme.Layout.bottomClearance)
         }
         .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.immediately)
     }
 
     private func searchPlaylistCard(_ album: Album) -> some View {
         NavigationLink(value: album) {
             VStack(alignment: .leading, spacing: 6) {
-                // Small square cover (100pt)
-                AsyncImage(url: album.artworkURL) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
-                        ZStack {
-                            Color.white.opacity(0.04)
-                            Image(systemName: "music.note")
-                                .font(.system(size: 20))
-                                .foregroundStyle(.white.opacity(0.3))
-                        }
-                    }
+                CoverThumb(url: album.artworkURL, size: 120, cornerRadius: Theme.Layout.cornerMedium)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(album.title)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                        .lineLimit(1)
+                    Text(album.artist)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                        .lineLimit(1)
                 }
-                .frame(width: 100, height: 100)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .clipped()
-
-                Text(album.title)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .frame(width: 100, alignment: .leading)
-                    .multilineTextAlignment(.leading)
-
-                Text(album.artist)
-                    .font(.system(size: 10))
-                    .foregroundStyle(Theme.Palette.textTertiary)
-                    .lineLimit(1)
-                    .frame(width: 100, alignment: .leading)
-                    .multilineTextAlignment(.leading)
+                .frame(width: 120, alignment: .leading)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
     }
 
     private var offlinePlaceholder: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "wifi.slash")
-                .font(.system(size: 48, weight: .light))
-                .foregroundStyle(Theme.Palette.textTertiary)
-            Text("Поиск недоступен")
-                .font(Theme.Typography.title)
-                .foregroundStyle(.white)
-            Text("Подключись к интернету, чтобы искать музыку на Яндекс.Музыке, SoundCloud и Spotify")
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(.horizontal, 36)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        EmptyStateView(
+            systemImage: "wifi.slash",
+            title: "Нет подключения к интернету",
+            message: "Поиск работает только онлайн. Скачанные треки есть в Медиатеке."
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }

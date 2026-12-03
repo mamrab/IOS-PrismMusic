@@ -40,19 +40,19 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     private func setupTemplates() {
         // 1. Recommendations tab
-        let recLoadingItem = CPListItem(text: "Загрузка рекомендаций...", detailText: nil)
+        let recLoadingItem = CPListItem(text: "Загрузка рекомендаций…", detailText: nil)
         recLoadingItem.isEnabled = false
         recommendationsTemplate = CPListTemplate(title: "Рекомендации", sections: [CPListSection(items: [recLoadingItem])])
         recommendationsTemplate?.tabImage = UIImage(systemName: "sparkles")
 
         // 2. Library tab
-        let libLoadingItem = CPListItem(text: "Загрузка медиатеки...", detailText: nil)
+        let libLoadingItem = CPListItem(text: "Загрузка медиатеки…", detailText: nil)
         libLoadingItem.isEnabled = false
         libraryTemplate = CPListTemplate(title: "Медиатека", sections: [CPListSection(items: [libLoadingItem])])
         libraryTemplate?.tabImage = UIImage(systemName: "music.note.house")
 
         // 3. Recent tracks tab
-        let recentsLoadingItem = CPListItem(text: "Загрузка истории...", detailText: nil)
+        let recentsLoadingItem = CPListItem(text: "Загрузка истории…", detailText: nil)
         recentsLoadingItem.isEnabled = false
         recentTemplate = CPListTemplate(title: "Недавние", sections: [CPListSection(items: [recentsLoadingItem])])
         recentTemplate?.tabImage = UIImage(systemName: "clock")
@@ -96,7 +96,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     private func showNoAppStatePlaceholder() {
-        let errorItem = CPListItem(text: "Запустите приложение на iPhone", detailText: "Требуется инициализация")
+        let errorItem = CPListItem(text: "Откройте PrismMusic на iPhone", detailText: nil)
         errorItem.isEnabled = false
         
         let section = CPListSection(items: [errorItem])
@@ -184,11 +184,11 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 }
                 return item
             }
-            sections.append(CPListSection(items: items, header: "Рекомендованные плейлисты", sectionIndexTitle: nil))
+            sections.append(CPListSection(items: items, header: "Подборки", sectionIndexTitle: nil))
         }
 
         if sections.isEmpty {
-            let emptyItem = CPListItem(text: "Рекомендации не найдены", detailText: nil)
+            let emptyItem = CPListItem(text: "Рекомендаций пока нет", detailText: nil)
             emptyItem.isEnabled = false
             sections.append(CPListSection(items: [emptyItem]))
         }
@@ -203,7 +203,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
         // 1. Liked Tracks quick access
         let likedCount = appState.library.likedTracks.count
-        let likedItem = CPListItem(text: "Любимые треки", detailText: "\(likedCount) треков")
+        let likedItem = CPListItem(text: "Любимые треки", detailText: "\(likedCount) \(pluralRu(likedCount, "трек", "трека", "треков"))")
         likedItem.accessoryType = .disclosureIndicator
         likedItem.setImage(UIImage(systemName: "heart.fill"))
         likedItem.handler = { [weak self] _, completion in
@@ -243,7 +243,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         guard let appState = AppState.shared, let recsTemplate = recentTemplate else { return }
 
         if !appState.settings.isLoggedIn {
-            let loginItem = CPListItem(text: "Требуется авторизация", detailText: "Войдите на iPhone")
+            let loginItem = CPListItem(text: "Войдите в аккаунт", detailText: "В приложении на iPhone")
             loginItem.isEnabled = false
             recsTemplate.updateSections([CPListSection(items: [loginItem])])
             return
@@ -251,7 +251,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
         let recentTracks = appState.recent.tracks
         if recentTracks.isEmpty {
-            let emptyItem = CPListItem(text: "История пуста", detailText: "Послушайте музыку на iPhone")
+            let emptyItem = CPListItem(text: "История пуста", detailText: "Здесь появятся треки, которые вы слушали")
             emptyItem.isEnabled = false
             recsTemplate.updateSections([CPListSection(items: [emptyItem])])
             return
@@ -284,7 +284,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private func pushAlbumTracks(_ album: Album) {
         guard let appState = AppState.shared else { return }
 
-        let loadingItem = CPListItem(text: "Загрузка треков...", detailText: nil)
+        let loadingItem = CPListItem(text: "Загрузка треков…", detailText: nil)
         loadingItem.isEnabled = false
         
         let detailTemplate = CPListTemplate(title: album.title, sections: [CPListSection(items: [loadingItem])])
@@ -325,7 +325,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 
                 detailTemplate.updateSections([CPListSection(items: items)])
             } catch {
-                let errorItem = CPListItem(text: "Ошибка загрузки", detailText: error.localizedDescription)
+                let errorItem = CPListItem(text: "Не удалось загрузить треки", detailText: error.localizedDescription)
                 errorItem.isEnabled = false
                 detailTemplate.updateSections([CPListSection(items: [errorItem])])
             }
@@ -337,7 +337,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
         let likedTracks = appState.library.likedTracks
         if likedTracks.isEmpty {
-            let emptyItem = CPListItem(text: "Нет любимых треков", detailText: nil)
+            let emptyItem = CPListItem(text: "Любимых треков пока нет", detailText: "Отмечайте треки сердцем")
             emptyItem.isEnabled = false
             let detailTemplate = CPListTemplate(title: "Любимые", sections: [CPListSection(items: [emptyItem])])
             interfaceController?.pushTemplate(detailTemplate, animated: true, completion: nil)

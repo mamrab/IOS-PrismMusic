@@ -2,9 +2,7 @@
 //  TabRoot.swift
 //  PrismMusic
 //
-//  Bottom tab navigation: Home / Search / Library / Settings.
-//  Uses SwiftUI's `TabView` with `.sidebarAdaptable` style so it'll do the
-//  right thing on iPad too.
+//  Bottom tabs: Главная, Поиск, Медиатека, Профиль, Настройки.
 //
 
 import SwiftUI
@@ -17,27 +15,44 @@ struct TabRoot: View {
     var body: some View {
         TabView(selection: $selection) {
             HomeView()
-                .tabItem { Label("Главная", systemImage: "house.fill") }
+                .tabItem { Label("Главная", systemImage: "house") }
                 .tag(Tab.home)
             SearchView(pendingArtistDestination: $pendingArtistDestination)
                 .tabItem { Label("Поиск", systemImage: "magnifyingglass") }
                 .tag(Tab.search)
             LibraryView()
-                .tabItem { Label("Медиатека", systemImage: "rectangle.stack.fill") }
+                .tabItem { Label("Медиатека", systemImage: "square.stack") }
                 .tag(Tab.library)
             AccountView()
-                .tabItem { Label("Аккаунт", systemImage: "person.crop.circle.fill") }
+                .tabItem { Label("Профиль", systemImage: "person.crop.circle") }
                 .tag(Tab.account)
             SettingsView()
-                .tabItem { Label("Настройки", systemImage: "gear") }
+                .tabItem { Label("Настройки", systemImage: "gearshape") }
                 .tag(Tab.settings)
         }
-        .tint(app.accentColor)
+        .tint(Theme.Palette.textPrimary)
+        .onAppear(perform: Self.styleTabBar)
         .onChange(of: pendingArtistDestination) { _, dest in
             if dest != nil {
                 selection = .search
             }
         }
+    }
+
+    /// Flat dark bar like the web mobile dock instead of the default translucent grey.
+    private static func styleTabBar() {
+        let appearance = UITabBarAppearance()
+        appearance.configureWithDefaultBackground()
+        appearance.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterialDark)
+        appearance.backgroundColor = UIColor(white: 0.04, alpha: 0.82)
+        appearance.shadowColor = UIColor(white: 1, alpha: 0.08)
+        let normal = UIColor(white: 0.63, alpha: 1)
+        for layout in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
+            layout.normal.iconColor = normal
+            layout.normal.titleTextAttributes = [.foregroundColor: normal]
+        }
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
     }
 
     enum Tab: Hashable { case home, search, library, account, settings }

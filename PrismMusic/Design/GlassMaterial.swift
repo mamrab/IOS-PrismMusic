@@ -2,59 +2,59 @@
 //  GlassMaterial.swift
 //  PrismMusic
 //
-//  Clean and high-performance frosted dark glass material for PrismMusic iOS.
+//  Surfaces shared by every screen. The names stay from the glass era so
+//  callers don't change; the look now follows the web cards: flat neutral
+//  fill, 10% white hairline.
 //
 
 import SwiftUI
 
 extension View {
-    /// Applies subtle frosted dark glass with clean borders.
+    /// Card surface (bg-card + border). `tint` colours the fill lightly.
     @ViewBuilder
     func prismGlass(cornerRadius: CGFloat? = nil, tint: Color? = nil) -> some View {
+        let fill = tint?.opacity(0.18) ?? Theme.Palette.card
         if let radius = cornerRadius {
             self.background(
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(tint?.opacity(0.2) ?? Color(white: 0.12).opacity(0.85))
+                    .fill(fill)
                     .overlay(
                         RoundedRectangle(cornerRadius: radius, style: .continuous)
-                            .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
+                            .strokeBorder(Theme.Palette.border, lineWidth: 0.5)
                     )
             )
         } else {
             self.background(
                 Rectangle()
-                    .fill(tint?.opacity(0.2) ?? Color(white: 0.12).opacity(0.85))
-                    .overlay(
-                        Rectangle()
-                            .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                    )
+                    .fill(fill)
+                    .overlay(alignment: .top) {
+                        Rectangle().fill(Theme.Palette.border).frame(height: 0.5)
+                    }
             )
         }
     }
 
-    /// Applies Liquid Glass with a circular shape — for round buttons, avatars, etc.
-    @ViewBuilder
+    /// Round buttons and avatars.
     func prismGlassCircle(tint: Color? = nil) -> some View {
         self.background(
             Circle()
-                .fill(tint?.opacity(0.2) ?? Color(white: 0.14).opacity(0.85))
-                .overlay(
-                    Circle()
-                        .stroke(Color.white.opacity(0.10), lineWidth: 0.5)
-                )
+                .fill(tint?.opacity(0.18) ?? Theme.Palette.surfaceElevated)
         )
     }
 
-    /// Applies Liquid Glass with a capsule shape — for pills, chips, search fields.
-    @ViewBuilder
+    /// Pills, chips, search fields.
     func prismGlassCapsule(tint: Color? = nil) -> some View {
         self.background(
             Capsule()
-                .fill(tint?.opacity(0.2) ?? Color(white: 0.14).opacity(0.85))
-                .overlay(
-                    Capsule()
-                        .stroke(Color.white.opacity(0.10), lineWidth: 0.5)
-                )
+                .fill(tint?.opacity(0.18) ?? Theme.Palette.surface)
         )
+    }
+
+    /// Grouped block of rows, like the settings cards on the web.
+    func prismCard(padding: CGFloat = Theme.Layout.cardInset) -> some View {
+        self
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .prismGlass(cornerRadius: Theme.Layout.cornerLarge)
     }
 }

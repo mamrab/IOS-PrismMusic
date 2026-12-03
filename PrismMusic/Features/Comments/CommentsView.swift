@@ -2,13 +2,12 @@
 //  CommentsView.swift
 //  PrismMusic
 //
-//  Reusable comments view that matches the Next.js `comments-section.tsx` functionality.
-//  Supports:
-//   - Steam-style profile wall comments and Player track comments.
-//   - Composing comments (maximum 500 characters).
-//   - Deleting comments (allowed for author, wall owner, or admin).
-//   - Gradients for premium badges, nice avatars, and relative time calculation.
-//   - Two styling modes: `.card` (for profile pages) and `.overlay` (for now playing panel).
+//  Comments, same as the web `comments-section.tsx`:
+//   - profile wall comments and track comments in the player
+//   - composer limited to 500 characters
+//   - delete for the author, the wall owner or an admin
+//   - role badge, avatar, relative time
+//   - two variants: `.card` (profile page) and `.overlay` (now playing panel)
 //
 
 import SwiftUI
@@ -53,7 +52,7 @@ struct CommentsView: View {
             } else {
                 HStack {
                     Spacer()
-                    Text("Войдите в аккаунт, чтобы оставлять комментарии")
+                    Text("Войдите, чтобы оставлять комментарии")
                         .font(Theme.Typography.secondary)
                         .foregroundStyle(Theme.Palette.textSecondary)
                         .multilineTextAlignment(.center)
@@ -67,7 +66,7 @@ struct CommentsView: View {
                 HStack {
                     Spacer()
                     ProgressView()
-                        .tint(.white)
+                        .tint(Theme.Palette.textSecondary)
                     Spacer()
                 }
                 .padding(.vertical, 24)
@@ -75,10 +74,10 @@ struct CommentsView: View {
                 VStack(spacing: 8) {
                     Image(systemName: "bubble.left.and.bubble.right")
                         .font(.system(size: 24))
-                        .foregroundStyle(Theme.Palette.textTertiary)
-                    
-                    Text(kind == .profile ? "Здесь пока тихо. Оставьте первый комментарий!" : "Комментариев ещё нет — будьте первым!")
-                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.Palette.textSecondary)
+
+                    Text("Комментариев пока нет")
+                        .font(Theme.Typography.secondary)
                         .foregroundStyle(Theme.Palette.textSecondary)
                         .multilineTextAlignment(.center)
                 }
@@ -91,8 +90,8 @@ struct CommentsView: View {
                     }
                     
                     if total > comments.count {
-                        Text("Показаны последние \(comments.count) из \(total)")
-                            .font(.system(size: 10, design: .monospaced))
+                        Text("Показано \(comments.count) из \(total)")
+                            .font(.system(size: 12).monospacedDigit())
                             .foregroundStyle(Theme.Palette.textTertiary)
                             .frame(maxWidth: .infinity, alignment: .center)
                             .padding(.top, 4)
@@ -114,17 +113,19 @@ struct CommentsView: View {
             
             VStack(alignment: .leading, spacing: 6) {
                 ZStack(alignment: .bottomTrailing) {
-                    TextField(kind == .profile ? "Оставить комментарий в профиле..." : "Что думаете об этом треке?", text: $draft, axis: .vertical)
+                    TextField(kind == .profile ? "Комментарий в профиле…" : "Что думаете об этом треке?", text: $draft, axis: .vertical)
                         .font(.system(size: 14))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.Palette.textPrimary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
                         .padding(.bottom, 22) // Space for count
-                        .background(variant == .overlay ? Color.white.opacity(0.06) : Color.white.opacity(0.03))
-                        .cornerRadius(12)
+                        .background(
+                            RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous)
+                                .fill(Theme.Palette.surface)
+                        )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
+                            RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous)
+                                .strokeBorder(Theme.Palette.border, lineWidth: 0.5)
                         )
                         .onChange(of: draft) { _, newValue in
                             if newValue.count > maxContentLength {
@@ -134,7 +135,7 @@ struct CommentsView: View {
                     
                     // Character count
                     Text("\(draft.count)/\(maxContentLength)")
-                        .font(.system(size: 9, design: .monospaced))
+                        .font(.system(size: 10).monospacedDigit())
                         .foregroundStyle(Theme.Palette.textTertiary)
                         .padding(.trailing, 10)
                         .padding(.bottom, 6)
@@ -150,21 +151,23 @@ struct CommentsView: View {
                         HStack(spacing: 6) {
                             if isSending {
                                 ProgressView()
-                                    .tint(variant == .overlay ? .black : .white)
+                                    .controlSize(.mini)
+                                    .tint(Theme.Palette.background)
                             } else {
                                 Image(systemName: "paperplane.fill")
                                     .font(.system(size: 11))
                             }
                             Text("Отправить")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 13, weight: .semibold))
                         }
-                        .foregroundStyle(variant == .overlay ? .black : .white)
+                        .foregroundStyle(Theme.Palette.background)
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
-                        .background(variant == .overlay ? Color.white : Color.white.opacity(0.12), in: Capsule())
+                        .frame(height: 32)
+                        .background(Capsule().fill(Theme.Palette.textPrimary))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableStyle())
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSending)
+                    .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSending ? 0.4 : 1)
                 }
             }
         }
@@ -180,22 +183,22 @@ struct CommentsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .center, spacing: 6) {
                     Text(comment.author.username)
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.white)
-                    
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                        .lineLimit(1)
+
                     if let role = comment.author.role, role != "user" {
-                        Text(role == "premium" ? "PLUS" : role.uppercased())
-                            .font(.system(size: 7, weight: .black))
-                            .foregroundStyle(role == "premium" ? .yellow : .black)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
+                        let isPremium = role == "premium"
+                        Text(isPremium ? "plus" : role.lowercased())
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundStyle(isPremium ? Color.yellow : Theme.Palette.background)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
                             .background(
-                                role == "premium" ? Color.yellow.opacity(0.15) : (role == "admin" ? Color.red : Color.emerald),
-                                in: RoundedRectangle(cornerRadius: 3)
+                                Capsule().fill(isPremium ? Color.yellow.opacity(0.15) : Theme.Palette.textPrimary)
                             )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 3)
-                                    .stroke(role == "premium" ? Color.yellow.opacity(0.3) : Color.clear, lineWidth: 0.5)
+                                Capsule().strokeBorder(isPremium ? Color.yellow.opacity(0.3) : Color.clear, lineWidth: 0.5)
                             )
                     }
 
@@ -205,8 +208,8 @@ struct CommentsView: View {
                 }
 
                 Text(comment.content)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.Palette.textSecondary)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.Palette.textPrimary.opacity(0.85))
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -221,7 +224,8 @@ struct CommentsView: View {
                     ZStack {
                         if deletingCommentId == comment.id {
                             ProgressView()
-                                .tint(.red)
+                                .controlSize(.mini)
+                                .tint(Theme.Palette.textSecondary)
                         } else {
                             Image(systemName: "trash")
                                 .font(.system(size: 12))
@@ -233,12 +237,11 @@ struct CommentsView: View {
                 .foregroundStyle(Theme.Palette.textTertiary)
                 .buttonStyle(.plain)
                 .hoverEffect(.highlight)
+                .accessibilityLabel("Удалить комментарий")
             }
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 6)
-        .background(Color.white.opacity(0.01))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     @ViewBuilder
@@ -249,11 +252,11 @@ struct CommentsView: View {
                     if let image = phase.image {
                         image.resizable().scaledToFill()
                     } else {
-                        Color.white.opacity(0.05)
+                        Theme.Palette.surface
                     }
                 }
             } else {
-                Color.white.opacity(0.08)
+                Theme.Palette.surfaceElevated
                     .overlay(
                         Image(systemName: "person.fill")
                             .font(.system(size: 14))
@@ -263,7 +266,7 @@ struct CommentsView: View {
         }
         .frame(width: 32, height: 32)
         .clipShape(Circle())
-        .overlay(Circle().stroke(Color.white.opacity(0.08), lineWidth: 0.5))
+        .overlay(Circle().strokeBorder(Theme.Palette.border, lineWidth: 0.5))
     }
 
     // MARK: - Logic Helpers
@@ -316,8 +319,8 @@ struct CommentsView: View {
                     self.draft = ""
                 }
             } catch {
-                app.audio.errorMessage = error.localizedDescription
-                app.audio.showError = true
+                print("[CommentsView] Failed to post comment: \(error)")
+                NoticeCenter.shared.show("Не удалось отправить комментарий", isError: true)
             }
             isSending = false
         }
@@ -335,8 +338,8 @@ struct CommentsView: View {
                     self.total = max(0, self.total - 1)
                 }
             } catch {
-                app.audio.errorMessage = error.localizedDescription
-                app.audio.showError = true
+                print("[CommentsView] Failed to delete comment: \(error)")
+                NoticeCenter.shared.show("Не удалось удалить комментарий", isError: true)
             }
             deletingCommentId = nil
         }

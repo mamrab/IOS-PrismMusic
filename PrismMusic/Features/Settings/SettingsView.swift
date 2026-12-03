@@ -2,25 +2,21 @@
 //  SettingsView.swift
 //  PrismMusic
 //
-//  Backend URL + Yandex token + immersive toggle. Persisted via
-//  `SettingsStore`. The Yandex token field is secure (masked).
+//  Server, Yandex Music token, look, offline tracks and logs. Each change is
+//  saved as it is made, like on the web settings page.
 //
 
 import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppState.self) private var app
-    @State private var backendDraft: String = ""
     @State private var tokenDraft: String = ""
     @State private var showTokenInfo = false
-    @State private var savedFlash = false
     @State private var showDebugLogs = false
-    @State private var logsContent = ""
     @State private var isImporting = false
-    @State private var showImportAlert = false
-    @State private var importAlertMessage = ""
     @State private var isDownloadingAll = false
     @State private var showCheckoutSheet = false
+    @State private var pendingServer: APIConfig.Server?
 
     var body: some View {
         NavigationStack {
@@ -29,326 +25,42 @@ struct SettingsView: View {
                     .ignoresSafeArea()
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 24) {
-                        header
-                        
+                    VStack(alignment: .leading, spacing: 0) {
+                        ViewHeader(title: "Настройки")
 
-                        // Yandex.Music config card
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Yandex.Music")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Theme.Palette.textSecondary)
-                                .padding(.horizontal, 4)
-                            
-                            VStack(alignment: .leading, spacing: 14) {
-                                SecureField("Введи Yandex.Music token", text: $tokenDraft)
-                                    .padding(12)
-                                    .background(Color.white.opacity(0.04))
-                                    .cornerRadius(10)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 10)
-                                            .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                                    )
-                                    .foregroundStyle(.white)
-                                    .tint(.white)
-                                
-                                Button {
-                                    showTokenInfo = true
-                                } label: {
-                                    Label("Как получить токен?", systemImage: "questionmark.circle")
-                                        .foregroundStyle(.white)
-                                        .font(.system(size: 14, weight: .medium))
-                                }
-                                
-                                if !app.settings.yandexToken.isEmpty {
-                                    Divider()
-                                        .background(Color.white.opacity(0.1))
-                                    
-                                    Button {
-                                        importYandexLikes()
-                                    } label: {
-                                        HStack {
-                                            Label("Импортировать любимые треки", systemImage: "arrow.down.circle")
-                                                .foregroundStyle(.white)
-                                                .font(.system(size: 14, weight: .medium))
-                                            Spacer()
-                                            if isImporting {
-                                                ProgressView()
-                                                    .tint(.white)
-                                            }
-                                        }
-                                    }
-                                    .disabled(isImporting)
-                                }
-                            }
-                            .padding(14)
-                            .prismGlass(cornerRadius: 16)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16)
-                                    .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                            )
-                            
-                            Text("Без токена доступен только SoundCloud и Spotify. Токен хранится в Keychain устройства, бэкенд получает его одноразово в каждом запросе стрима.")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(Theme.Palette.textTertiary)
-                                .padding(.horizontal, 4)
+                        VStack(alignment: .leading, spacing: Theme.Layout.sectionSpacing) {
+                            serverSection
+                            yandexSection
+                            appearanceSection
+                            offlineSection
+                            debugSection
+                            aboutSection
                         }
-                        
-                        // UI config card
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Внешний вид")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Theme.Palette.textSecondary)
-                                .padding(.horizontal, 4)
-                            
-                            VStack(alignment: .leading, spacing: 14) {
-                                HStack {
-                                    Label("Immersive фон", systemImage: "sparkles")
-                                        .foregroundStyle(app.settings.isPremium ? .white : .white.opacity(0.6))
-                                        .font(.system(size: 14, weight: .medium))
-                                    
-                                    Spacer()
-                                    
-                                    if app.settings.isPremium {
-                                        Toggle("", isOn: Binding(
-                                            get: { app.settings.immersiveMode },
-                                            set: { app.settings.immersiveMode = $0 }
-                                        ))
-                                        .labelsHidden()
-                                        .tint(app.accentColor)
-                                    } else {
-                                        HStack(spacing: 6) {
-                                            Image(systemName: "lock.fill")
-                                                .font(.system(size: 11))
-                                                .foregroundStyle(.yellow)
-                                            
-                                            Text("Premium")
-                                                .font(.system(size: 11, weight: .bold))
-                                                .foregroundStyle(.yellow)
-                                        }
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(Color.yellow.opacity(0.15))
-                                        .cornerRadius(20)
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    if !app.settings.isPremium {
-                                        showCheckoutSheet = true
-                                    }
-                                }
-                                
-                                Divider()
-                                    .background(Color.white.opacity(0.1))
-                                
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text("Цветовой акцент")
-                                        .font(.system(size: 14, weight: .medium))
-                                        .foregroundStyle(.white)
-                                    
-                                    HStack(spacing: 12) {
-                                        ForEach(ThemeOption.allCases) { option in
-                                            let isSelected = app.settings.accentTheme == option.rawValue || (option == .adaptive && app.settings.accentTheme == "dynamic")
-                                            Button {
-                                                withAnimation(Theme.Motion.snap) {
-                                                    app.settings.accentTheme = option.rawValue
-                                                }
-                                            } label: {
-                                                ZStack {
-                                                    Circle()
-                                                        .fill(option.gradientOrColor)
-                                                        .frame(width: 26, height: 26)
-                                                        .overlay(Circle().stroke(Color.white.opacity(0.15), lineWidth: 0.5))
-                                                    
-                                                    if isSelected {
-                                                        Circle()
-                                                            .stroke(Color.white, lineWidth: 2)
-                                                            .frame(width: 32, height: 32)
-                                                    }
-                                                }
-                                                .frame(width: 32, height: 32)
-                                            }
-                                            .buttonStyle(.plain)
-                                        }
-                                    }
-                                    .padding(.top, 4)
-                                    
-                                    Text(selectedThemeLabel)
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(Theme.Palette.textTertiary)
-                                        .padding(.top, 2)
-                                }
-                            }
-                            .padding(14)
-                            .prismGlass(cornerRadius: 16)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16)
-                                    .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                            )
-                            
-                            Text("Immersive фон подкрашивает фон приложения цветом текущей обложки.")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(Theme.Palette.textTertiary)
-                                .padding(.horizontal, 4)
-                        }
-                        
-                        // Offline mode card
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Офлайн-режим")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Theme.Palette.textSecondary)
-                                .padding(.horizontal, 4)
-                            
-                            VStack(alignment: .leading, spacing: 14) {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Скачанные треки")
-                                            .foregroundStyle(.white)
-                                            .font(.system(size: 14, weight: .medium))
-                                        Text("\(app.downloadStore.downloadedTracks.count) треков сохранено локально")
-                                            .font(.system(size: 11))
-                                            .foregroundStyle(Theme.Palette.textTertiary)
-                                    }
-                                    Spacer()
-                                }
-                                
-                                if !app.downloadStore.downloadingTrackIDs.isEmpty || isDownloadingAll {
-                                    let downloadingCount = app.downloadStore.downloadingTrackIDs.count
-                                    HStack(spacing: 8) {
-                                        ProgressView()
-                                            .tint(.white)
-                                            .controlSize(.small)
-                                        Text(downloadingCount > 0 ? "Скачивание треков (\(downloadingCount) в очереди)..." : "Подготовка к скачиванию...")
-                                            .font(.system(size: 12))
-                                            .foregroundStyle(.white.opacity(0.8))
-                                    }
-                                    .padding(.vertical, 2)
-                                }
-                                
-                                Divider()
-                                    .background(Color.white.opacity(0.1))
-                                
-                                Button {
-                                    downloadAllTracks()
-                                } label: {
-                                    HStack {
-                                        Label("Скачать все треки", systemImage: "arrow.down.to.line.circle")
-                                            .foregroundStyle(.white)
-                                            .font(.system(size: 14, weight: .medium))
-                                        Spacer()
-                                    }
-                                }
-                                .disabled(!app.networkMonitor.isConnected || isDownloadingAll || !app.downloadStore.downloadingTrackIDs.isEmpty)
-                                
-                                Divider()
-                                    .background(Color.white.opacity(0.1))
-                                
-                                Button {
-                                    app.downloadStore.deleteAllTracks()
-                                } label: {
-                                    HStack {
-                                        Label("Удалить все скачанные треки", systemImage: "trash")
-                                            .foregroundStyle(.red)
-                                            .font(.system(size: 14, weight: .medium))
-                                        Spacer()
-                                    }
-                                }
-                                .disabled(app.downloadStore.downloadedTracks.isEmpty || isDownloadingAll || !app.downloadStore.downloadingTrackIDs.isEmpty)
-                            }
-                            .padding(14)
-                            .prismGlass(cornerRadius: 16)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16)
-                                    .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                            )
-                            
-                            Text("Скачанные треки будут доступны для воспроизведения в Медиатеке, даже если отсутствует интернет-подключение.")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(Theme.Palette.textTertiary)
-                                .padding(.horizontal, 4)
-                        }
-                        
-                        // Debug card
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Отладка")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Theme.Palette.textSecondary)
-                                .padding(.horizontal, 4)
-                            
-                            VStack(alignment: .leading, spacing: 14) {
-                                Button {
-                                    showDebugLogs = true
-                                } label: {
-                                    Label("Посмотреть логи (Debug)", systemImage: "ladybug")
-                                        .foregroundStyle(.white)
-                                        .font(.system(size: 14, weight: .medium))
-                                }
-                                
-                                Divider()
-                                    .background(Color.white.opacity(0.1))
-                                
-                                Button {
-                                    DebugLogger.shared.clearLogs()
-                                } label: {
-                                    Label("Очистить логи", systemImage: "trash")
-                                        .foregroundStyle(.red)
-                                        .font(.system(size: 14, weight: .medium))
-                                }
-                            }
-                            .padding(14)
-                            .prismGlass(cornerRadius: 16)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16)
-                                    .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                            )
-                        }
-                        
-                        // Save Button
-                        Button {
-                            save()
-                        } label: {
-                            HStack {
-                                Spacer()
-                                if savedFlash {
-                                    Label("Сохранено", systemImage: "checkmark.circle.fill")
-                                        .foregroundStyle(.green)
-                                } else {
-                                    Text("Сохранить настройки")
-                                        .fontWeight(.semibold)
-                                        .foregroundStyle(.white)
-                                }
-                                Spacer()
-                            }
-                            .padding()
-                            .prismGlass(cornerRadius: 16, tint: savedFlash ? Color.green.opacity(0.12) : Color.white.opacity(0.06))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16)
-                                    .stroke(savedFlash ? Color.green.opacity(0.3) : Color.white.opacity(0.12), lineWidth: 0.5)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(savedFlash)
-                        .padding(.top, 8)
+                        .padding(.horizontal, Theme.Layout.screenInset)
                     }
-                    .padding(.horizontal, Theme.Layout.screenInset)
-                    .padding(.top, 20)
-                    .padding(.bottom, 140)
+                    .padding(.bottom, Theme.Layout.bottomClearance)
                 }
                 .scrollIndicators(.hidden)
             }
             .navigationBarHidden(true)
             .toolbar(.hidden, for: .navigationBar)
-            .safeAreaPadding(.bottom, app.audio.currentTrack != nil ? 100 : 0)
-            .alert("Yandex.Music token", isPresented: $showTokenInfo) {
-                Button("OK", role: .cancel) {}
+            .alert("Токен Яндекс Музыки", isPresented: $showTokenInfo) {
+                Button("Понятно", role: .cancel) {}
             } message: {
-                Text("1. Открой music.yandex.ru\n2. DevTools → Application → Cookies → Session_id\n3. Скопируй и вставь сюда. Также можно получить через oauth.yandex.com.")
+                Text("1. Откройте music.yandex.ru в браузере на компьютере.\n2. Инструменты разработчика → Application → Cookies → Session_id.\n3. Скопируйте значение и вставьте сюда.")
             }
-            .alert("Импорт любимых треков", isPresented: $showImportAlert) {
-                Button("OK", role: roleCancelForAlert) {}
+            .confirmationDialog(
+                "Переключиться на сервер «\(pendingServer?.label ?? "")»?",
+                isPresented: Binding(get: { pendingServer != nil }, set: { if !$0 { pendingServer = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Переключиться") {
+                    if let server = pendingServer { switchServer(to: server) }
+                    pendingServer = nil
+                }
+                Button("Отмена", role: .cancel) { pendingServer = nil }
             } message: {
-                Text(importAlertMessage)
+                Text("Аккаунт и медиатека на серверах могут отличаться.")
             }
             .sheet(isPresented: $showDebugLogs) {
                 NavigationStack {
@@ -360,30 +72,282 @@ struct SettingsView: View {
             }
         }
         .onAppear {
-            backendDraft = app.settings.backendURL
             tokenDraft = app.settings.yandexToken
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Настройки")
-                .font(Theme.Typography.largeTitle)
-                .foregroundStyle(.white)
-            Text("Настройки воспроизведения и соединения")
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-        }
-        .padding(.top, 12)
+    // MARK: - Server
+
+    private var currentServer: APIConfig.Server? {
+        APIConfig.server(for: app.settings.backendURL)
     }
 
-    private var roleCancelForAlert: ButtonRole? {
-        #if os(macOS)
-        return nil
-        #else
-        return .cancel
-        #endif
+    private var serverSection: some View {
+        SettingsSection(title: "Сервер", footer: "На бете новые версии появляются раньше и чаще ломаются.") {
+            ForEach(APIConfig.servers) { server in
+                let selected = currentServer?.id == server.id
+                Button {
+                    if !selected { pendingServer = server }
+                } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(server.label)
+                                .font(Theme.Typography.body)
+                                .foregroundStyle(Theme.Palette.textPrimary)
+                            Text(server.host)
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(Theme.Palette.textSecondary)
+                        }
+                        Spacer()
+                        if selected {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Theme.Palette.textPrimary)
+                        }
+                    }
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if server.id != APIConfig.servers.last?.id {
+                    SettingsDivider()
+                }
+            }
+            if currentServer == nil {
+                SettingsDivider()
+                Text("Сейчас: \(app.settings.backendURL)")
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                    .padding(.vertical, 10)
+            }
+        }
     }
+
+    private func switchServer(to server: APIConfig.Server) {
+        app.settings.backendURL = server.url
+        HapticFeedback.notification(.success)
+        NoticeCenter.shared.show("Сервер: \(server.label)")
+        Task { await app.recommendations.refresh(client: app.api) }
+    }
+
+    // MARK: - Yandex
+
+    private var tokenChanged: Bool {
+        tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines) != app.settings.yandexToken
+    }
+
+    private var yandexSection: some View {
+        SettingsSection(
+            title: "Яндекс Музыка",
+            footer: "Без токена треки из Яндекс Музыки не играют, SoundCloud и Spotify работают. Токен хранится в Keychain на этом iPhone и отправляется на сервер вместе с запросами."
+        ) {
+            SecureField("Токен", text: $tokenDraft)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .font(Theme.Typography.body)
+                .padding(.horizontal, 12)
+                .frame(height: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Theme.Palette.surface)
+                )
+                .foregroundStyle(Theme.Palette.textPrimary)
+                .tint(Theme.Palette.textPrimary)
+                .padding(.vertical, 10)
+
+            HStack(spacing: 8) {
+                Button("Где взять токен") { showTokenInfo = true }
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                Spacer()
+                if !app.settings.yandexToken.isEmpty && !tokenChanged {
+                    Button("Удалить") {
+                        tokenDraft = ""
+                        app.settings.yandexToken = ""
+                        NoticeCenter.shared.show("Токен удалён")
+                    }
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Theme.Palette.destructive)
+                }
+                if tokenChanged {
+                    Button("Сохранить") {
+                        app.settings.yandexToken = tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        NoticeCenter.shared.show("Токен сохранён")
+                    }
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                }
+            }
+            .padding(.bottom, 10)
+
+            if !app.settings.yandexToken.isEmpty {
+                SettingsDivider()
+                SettingsButtonRow(
+                    title: "Перенести лайки из Яндекс Музыки",
+                    systemImage: "arrow.down.circle",
+                    busy: isImporting,
+                    action: importYandexLikes
+                )
+                .disabled(isImporting)
+            }
+        }
+    }
+
+    // MARK: - Appearance
+
+    private var appearanceSection: some View {
+        SettingsSection(title: "Внешний вид") {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Фон из обложки")
+                        .font(Theme.Typography.body)
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                    Text("Размытая обложка текущего трека за всеми экранами")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                }
+                Spacer()
+                if app.settings.isPremium {
+                    Toggle("Фон из обложки", isOn: Binding(
+                        get: { app.settings.immersiveMode },
+                        set: { app.settings.immersiveMode = $0 }
+                    ))
+                    .labelsHidden()
+                    .tint(app.accentColor == .white ? .emerald : app.accentColor)
+                } else {
+                    Button("Premium") { showCheckoutSheet = true }
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                        .background(Capsule().fill(Theme.Palette.surfaceElevated))
+                }
+            }
+            .padding(.vertical, 10)
+
+            SettingsDivider()
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Акцент")
+                        .font(Theme.Typography.body)
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                    Spacer()
+                    Text(selectedThemeLabel)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                }
+                HStack(spacing: 12) {
+                    ForEach(ThemeOption.allCases) { option in
+                        let isSelected = app.settings.accentTheme == option.rawValue || (option == .adaptive && app.settings.accentTheme == "dynamic")
+                        Button {
+                            withAnimation(Theme.Motion.snap) {
+                                app.settings.accentTheme = option.rawValue
+                            }
+                            HapticFeedback.impact(.light)
+                        } label: {
+                            Circle()
+                                .fill(option.gradientOrColor)
+                                .frame(width: 26, height: 26)
+                                .padding(3)
+                                .overlay(
+                                    Circle().strokeBorder(Theme.Palette.textPrimary, lineWidth: isSelected ? 2 : 0)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(option.label)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    }
+                }
+            }
+            .padding(.vertical, 10)
+        }
+    }
+
+    // MARK: - Offline
+
+    private var offlineSection: some View {
+        let count = app.downloadStore.downloadedTracks.count
+        let downloadingCount = app.downloadStore.downloadingTrackIDs.count
+        let busy = isDownloadingAll || downloadingCount > 0
+        return SettingsSection(
+            title: "Без интернета",
+            footer: "Скачанные треки играют из Медиатеки, когда нет сети."
+        ) {
+            HStack {
+                Text("Скачано")
+                    .font(Theme.Typography.body)
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                Spacer()
+                Text(count == 0 ? "ничего" : "\(count) \(pluralRu(count, "трек", "трека", "треков"))")
+                    .font(.system(size: 14).monospacedDigit())
+                    .foregroundStyle(Theme.Palette.textSecondary)
+            }
+            .padding(.vertical, 12)
+
+            if busy {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small).tint(Theme.Palette.textSecondary)
+                    Text(downloadingCount > 0 ? "Скачивается: \(downloadingCount)" : "Готовим загрузку…")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                }
+                .padding(.bottom, 10)
+            }
+
+            SettingsDivider()
+            SettingsButtonRow(title: "Скачать любимые треки", systemImage: "arrow.down.to.line") {
+                downloadAllTracks()
+            }
+            .disabled(!app.networkMonitor.isConnected || busy)
+
+            SettingsDivider()
+            SettingsButtonRow(title: "Удалить скачанное", systemImage: "trash", destructive: true) {
+                app.downloadStore.deleteAllTracks()
+                NoticeCenter.shared.show("Скачанные треки удалены")
+            }
+            .disabled(count == 0 || busy)
+        }
+    }
+
+    // MARK: - Debug
+
+    private var debugSection: some View {
+        SettingsSection(title: "Отладка") {
+            SettingsButtonRow(title: "Логи", systemImage: "doc.text.magnifyingglass") {
+                showDebugLogs = true
+            }
+            SettingsDivider()
+            SettingsButtonRow(title: "Очистить логи", systemImage: "trash", destructive: true) {
+                DebugLogger.shared.clearLogs()
+                NoticeCenter.shared.show("Логи очищены")
+            }
+        }
+    }
+
+    private var aboutSection: some View {
+        SettingsSection(title: "О приложении") {
+            HStack {
+                Text("Версия")
+                    .font(Theme.Typography.body)
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                Spacer()
+                Text(appVersion)
+                    .font(.system(size: 14, design: .monospaced))
+                    .foregroundStyle(Theme.Palette.textSecondary)
+            }
+            .padding(.vertical, 12)
+        }
+    }
+
+    private var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "—"
+        let build = info?["CFBundleVersion"] as? String ?? ""
+        return build.isEmpty ? version : "\(version) (\(build))"
+    }
+
+    // MARK: - Actions
 
     private func importYandexLikes() {
         isImporting = true
@@ -391,12 +355,14 @@ struct SettingsView: View {
         Task {
             do {
                 let response = try await app.api.importYandexLikes(userId: userId)
-                let importedTracksCount = app.library.importYandexTracks(response.importedLikes)
-                importAlertMessage = "Успешно импортировано \(importedTracksCount) новых треков из Яндекс.Музыки!"
-                showImportAlert = true
+                let count = app.library.importYandexTracks(response.importedLikes)
+                NoticeCenter.shared.show(
+                    count == 0
+                        ? "Новых лайков нет"
+                        : "Перенесено: \(count) \(pluralRu(count, "трек", "трека", "треков"))"
+                )
             } catch {
-                importAlertMessage = "Ошибка импорта: \(error.localizedDescription)"
-                showImportAlert = true
+                NoticeCenter.shared.show("Не удалось перенести лайки", isError: true)
             }
             isImporting = false
         }
@@ -406,21 +372,8 @@ struct SettingsView: View {
         guard app.networkMonitor.isConnected else { return }
         isDownloadingAll = true
         Task {
-            let tracksToDownload = app.library.likedTracks
-            await app.downloadStore.downloadAll(tracks: tracksToDownload)
+            await app.downloadStore.downloadAll(tracks: app.library.likedTracks)
             isDownloadingAll = false
-        }
-    }
-
-    private func save() {
-        app.settings.backendURL = backendDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        app.settings.yandexToken = tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        withAnimation(Theme.Motion.snap) {
-            savedFlash = true
-        }
-        Task {
-            try? await Task.sleep(for: .seconds(1.4))
-            withAnimation { savedFlash = false }
         }
     }
 
@@ -428,17 +381,95 @@ struct SettingsView: View {
         if app.settings.accentTheme == "dynamic" {
             return ThemeOption.adaptive.label
         }
-        return ThemeOption(rawValue: app.settings.accentTheme)?.label ?? "Адаптивный (обложка)"
+        return ThemeOption(rawValue: app.settings.accentTheme)?.label ?? ThemeOption.adaptive.label
     }
+}
+
+// MARK: - Building blocks
+
+/// Titled card of rows, the iOS version of the web settings section.
+struct SettingsSection<Content: View>: View {
+    let title: String
+    var footer: String? = nil
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(Theme.Typography.title)
+                .foregroundStyle(Theme.Palette.textPrimary)
+            VStack(alignment: .leading, spacing: 0) {
+                content()
+            }
+            .padding(.horizontal, Theme.Layout.cardInset)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .prismGlass(cornerRadius: Theme.Layout.cornerLarge)
+            if let footer {
+                Text(footer)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                    .padding(.horizontal, 4)
+            }
+        }
+    }
+}
+
+struct SettingsDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(Theme.Palette.border)
+            .frame(height: 0.5)
+    }
+}
+
+struct SettingsButtonRow: View {
+    let title: String
+    let systemImage: String
+    var destructive: Bool = false
+    var busy: Bool = false
+    let action: () -> Void
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 15))
+                    .frame(width: 22)
+                Text(title)
+                    .font(Theme.Typography.body)
+                Spacer()
+                if busy {
+                    ProgressView().controlSize(.small).tint(Theme.Palette.textSecondary)
+                }
+            }
+            .foregroundStyle(destructive ? Theme.Palette.destructive : Theme.Palette.textPrimary)
+            .opacity(isEnabled ? 1 : 0.4)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Russian plural form: 1 трек, 2 трека, 5 треков.
+func pluralRu(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
+    let mod10 = abs(n) % 10
+    let mod100 = abs(n) % 100
+    if mod10 == 1 && mod100 != 11 { return one }
+    if (2...4).contains(mod10) && !(12...14).contains(mod100) { return few }
+    return many
 }
 
 // MARK: - Theme Option Model
 
 enum ThemeOption: String, CaseIterable, Identifiable {
     case monochrome, emerald, amethyst, azure, sunset, adaptive
-    
+
     var id: String { rawValue }
-    
+
     var label: String {
         switch self {
         case .monochrome: return "Монохром"
@@ -446,10 +477,10 @@ enum ThemeOption: String, CaseIterable, Identifiable {
         case .amethyst: return "Аметист"
         case .azure: return "Лазурь"
         case .sunset: return "Закат"
-        case .adaptive: return "Адаптивный (обложка)"
+        case .adaptive: return "По источнику трека"
         }
     }
-    
+
     var gradientOrColor: AnyShapeStyle {
         switch self {
         case .monochrome:
@@ -463,7 +494,7 @@ enum ThemeOption: String, CaseIterable, Identifiable {
         case .sunset:
             return AnyShapeStyle(LinearGradient(colors: [.pink, .orange], startPoint: .topLeading, endPoint: .bottomTrailing))
         case .adaptive:
-            return AnyShapeStyle(LinearGradient(colors: [.cyan, .indigo, .pink], startPoint: .topLeading, endPoint: .bottomTrailing))
+            return AnyShapeStyle(LinearGradient(colors: [.orange, .yellow, .emerald], startPoint: .topLeading, endPoint: .bottomTrailing))
         }
     }
 }

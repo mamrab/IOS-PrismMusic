@@ -159,15 +159,12 @@ final class AudioPlayer {
                 }
                 self.isLoadingStream = false
                 
-                // Show confirmation alert
-                self.errorMessage = "Поток запущен: \(seed.title) — \(seed.artist)"
-                self.showError = true
+                NoticeCenter.shared.show("Волна по треку «\(seed.title)»")
             }
         } catch {
             await MainActor.run {
                 self.isLoadingStream = false
-                self.errorMessage = "Не удалось запустить поток: \(error.localizedDescription)"
-                self.showError = true
+                NoticeCenter.shared.show("Не удалось запустить волну", isError: true)
             }
         }
     }
@@ -343,7 +340,7 @@ final class AudioPlayer {
         
         guard let url = trackURL else {
             print("[AudioPlayer] ⚠️ streamURL returned nil for track: \(track.id)")
-            self.errorMessage = "Не удалось получить URL для трека \(track.title)."
+            self.errorMessage = "Не удалось получить ссылку на «\(track.title)»"
             self.showError = true
             self.isBuffering = false
             return
@@ -462,14 +459,12 @@ final class AudioPlayer {
                 case .failed:
                     let msg = item.error?.localizedDescription ?? "Неизвестная ошибка"
                     print("[AudioPlayer] ❌ Failed to load: \(msg)")
-                    self.errorMessage = "Ошибка воспроизведения: \(msg)"
-                    self.showError = true
                     self.isBuffering = false
                     
                     // Rotate backend host and retry playback if retry count not exceeded
                     if self.trackLoadRetryCount < APIConfig.hosts.count {
                         self.trackLoadRetryCount += 1
-                        print("[AudioPlayer] Rotating host and retrying playback (attempt \(self.trackLoadRetryCount) of \(APIConfig.hosts.count))...")
+                        print("[AudioPlayer] Retrying playback (attempt \(self.trackLoadRetryCount) of \(APIConfig.hosts.count))...")
                         self.api.rotateHost()
                         if let track = self.currentTrack {
                             self.load(track: track, autoplay: self.isPlaying, isRetry: true)
@@ -479,8 +474,8 @@ final class AudioPlayer {
                     } else {
                         // Reset count and skip to next track
                         self.trackLoadRetryCount = 0
-                        self.errorMessage = "Не удалось воспроизвести трек ни на одном из доступных серверов."
-                        self.showError = true
+                        let title = self.currentTrack?.title ?? "трек"
+                        NoticeCenter.shared.show("Не удалось включить «\(title)», играет следующий", isError: true)
                         self.next()
                     }
                 default:

@@ -2,9 +2,9 @@
 //  ArtistView.swift
 //  PrismMusic
 //
-//  Full-screen artist profile, matching the web `artist-view.tsx`.
-//  Shows hero banner with avatar, follower count, city,
-//  popular tracks list, and albums/playlists grid.
+//  Artist page, matching the web `artist-view.tsx`: blurred avatar
+//  backdrop, avatar + name header, "Слушать" / follow buttons,
+//  popular tracks and the albums grid.
 //
 //  Navigation: push via `NavigationLink(value: ArtistDestination(...))`
 //  from TrackRowView, NowPlayingView, SearchView.
@@ -29,38 +29,38 @@ struct ArtistView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var showAllTracks = false
+
+    private let popularLimit = 10
     @State private var isFollowingLocally: Bool? = nil
 
     var body: some View {
-        ZStack {
-            ArtistBackdrop(avatarURL: avatarURL)
+        ZStack(alignment: .top) {
+            Theme.Palette.background
                 .ignoresSafeArea()
 
-            ScrollView {
-                VStack(spacing: 0) {
-                    // Hero
-                    heroBanner
-                        .padding(.top, 70) // space for back button
+            CoverBackdrop(url: avatarURL, height: 340)
+                .ignoresSafeArea(edges: .top)
 
-                    if isLoading {
-                        loadingState
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                        .padding(.top, 56) // room for the back button
+
+                    if isLoading && artistData == nil {
+                        LoadingStateView()
                     } else if let errorMessage {
                         errorState(errorMessage)
                     } else if let data = artistData {
-                        // Popular tracks
-                        if !data.tracks.isEmpty {
-                            tracksSection(data.tracks)
-                                .padding(.top, 24)
-                        }
+                        tracksSection(data.tracks)
+                            .padding(.top, Theme.Layout.sectionSpacing)
 
-                        // Albums / playlists
                         if !data.albums.isEmpty {
                             albumsSection(data.albums)
-                                .padding(.top, 28)
+                                .padding(.top, Theme.Layout.sectionSpacing)
                         }
                     }
                 }
-                .padding(.bottom, 140)
+                .padding(.bottom, Theme.Layout.bottomClearance)
             }
             .scrollIndicators(.hidden)
         }
@@ -70,11 +70,13 @@ struct ArtistView: View {
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                    .frame(width: 40, height: 40)
+                    .prismGlassCircle()
                     .contentShape(Circle())
             }
-            .buttonStyle(GlassCircleButtonStyle())
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("Назад")
             .padding(.leading, Theme.Layout.screenInset)
             .padding(.top, 52)
         }
@@ -100,12 +102,29 @@ struct ArtistView: View {
 
     private var followersText: String? {
         guard let count = artistData?.followers, count > 0 else { return nil }
-        if count >= 1_000_000 {
-            return String(format: "%.1fM подписчиков", Double(count) / 1_000_000)
-        } else if count >= 1_000 {
-            return String(format: "%.1fK подписчиков", Double(count) / 1_000)
+        func short(_ value: Double) -> String {
+            let text = String(format: "%.1f", value)
+            let trimmed = text.hasSuffix(".0") ? String(text.dropLast(2)) : text
+            return trimmed.replacingOccurrences(of: ".", with: ",")
         }
-        return "\(count) подписчиков"
+        if count >= 1_000_000 {
+            return "\(short(Double(count) / 1_000_000)) млн подписчиков"
+        } else if count >= 1_000 {
+            return "\(short(Double(count) / 1_000)) тыс. подписчиков"
+        }
+        return "\(count) \(pluralRu(count, "подписчик", "подписчика", "подписчиков"))"
+    }
+
+    /// Source · city · followers, joined like the web meta line.
+    private var metaLine: String {
+        var parts: [String] = [destination.source.label]
+        if let city = artistData?.city, !city.isEmpty {
+            parts.append(city)
+        }
+        if let followers = followersText {
+            parts.append(followers)
+        }
+        return parts.joined(separator: " · ")
     }
 
     private var isFollowing: Bool {
@@ -120,220 +139,132 @@ struct ArtistView: View {
         return false
     }
 
-    // MARK: - Hero banner
+    // MARK: - Header
 
-    private var heroBanner: some View {
-        GeometryReader { proxy in
-            let minY = proxy.frame(in: .global).minY
-            let isStretching = minY > 0
-            let scale: CGFloat = 1 + (isStretching ? (minY * 0.002) : 0)
-            let offsetY: CGFloat = isStretching ? -minY * 0.4 : 0
-
-            VStack(spacing: 16) {
-                // Avatar
-                ZStack {
-                    // Ambient glow
-                    if let url = avatarURL {
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image {
-                                image
-                                    .resizable()
-                                    .scaledToFill()
-                                    .blur(radius: 28, opaque: false)
-                                    .opacity(0.5)
-                                    .scaleEffect(0.95)
-                                    .offset(y: 8)
-                            }
-                        }
-                        .frame(width: 140, height: 140)
-                    }
-
-                    // Main avatar
-                    AsyncImage(url: avatarURL) { phase in
-                        if let image = phase.image {
-                            image.resizable().scaledToFill()
-                        } else if phase.error != nil {
-                            fallbackAvatar
-                        } else {
-                            Circle()
-                                .fill(Color.white.opacity(0.04))
-                                .overlay {
-                                    ProgressView()
-                                        .tint(Theme.Palette.textTertiary)
-                                }
-                        }
-                    }
-                    .frame(width: 140, height: 140)
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(alignment: .center, spacing: 16) {
+                avatar
+                    .frame(width: 96, height: 96)
                     .clipShape(Circle())
-                    .overlay(
-                        Circle()
-                            .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
-                    )
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(artistData?.name ?? destination.name)
+                        .font(Theme.Typography.largeTitle)
+                        .tracking(-0.4)
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                    Text(metaLine)
+                        .font(Theme.Typography.secondary)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                        .lineLimit(2)
                 }
+                Spacer(minLength: 0)
+            }
 
-                // Name
-                Text(destination.name)
-                    .font(.system(size: 28, weight: .black, design: .rounded))
-                    .tracking(-0.3)
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-
-                // Metadata row
-                HStack(spacing: 12) {
-                    // Source badge
-                    HStack(spacing: 4) {
-                        if destination.source.hasCustomIcon {
-                            Image(destination.source.rawValue)
-                                .resizable()
-                                .renderingMode(.template)
-                                .scaledToFit()
-                                .frame(width: 12, height: 12)
-                        }
-                        Text(destination.source.label)
-                            .font(.system(size: 12, weight: .semibold))
-                    }
-                    .foregroundStyle(Theme.Palette.textSecondary)
-
-                    if let city = artistData?.city, !city.isEmpty {
-                        Text("·")
-                            .foregroundStyle(Theme.Palette.textTertiary)
-                        HStack(spacing: 3) {
-                            Image(systemName: "mappin")
-                                .font(.system(size: 10))
-                            Text(city)
-                                .font(.system(size: 12, weight: .medium))
-                        }
-                        .foregroundStyle(Theme.Palette.textSecondary)
-                    }
-
-                    if let followers = followersText {
-                        Text("·")
-                            .foregroundStyle(Theme.Palette.textTertiary)
-                        HStack(spacing: 3) {
-                            Image(systemName: "person.2.fill")
-                                .font(.system(size: 10))
-                            Text(followers)
-                                .font(.system(size: 12, weight: .medium))
-                        }
-                        .foregroundStyle(Theme.Palette.textSecondary)
+            HStack(spacing: 8) {
+                PlayAllButton(disabled: (artistData?.tracks ?? []).isEmpty) {
+                    if let tracks = artistData?.tracks, !tracks.isEmpty {
+                        app.audio.play(queue: tracks, startAt: 0)
                     }
                 }
 
-                // Buttons row
-                if let data = artistData {
-                    HStack(spacing: 12) {
-                        if !data.tracks.isEmpty {
-                            Button {
-                                app.audio.play(queue: data.tracks, startAt: 0)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "play.fill")
-                                        .font(.system(size: 15, weight: .bold))
-                                    Text("Слушать")
-                                        .font(.system(size: 14, weight: .semibold))
-                                }
-                                .foregroundStyle(.black)
-                                .padding(.horizontal, 28)
-                                .padding(.vertical, 11)
-                            }
-                            .buttonStyle(PlayButtonStyle())
+                if app.settings.isLoggedIn && artistData != nil {
+                    Button {
+                        Task {
+                            await toggleFollow()
                         }
-                        
-                        if app.settings.isLoggedIn {
-                            Button {
-                                Task {
-                                    await toggleFollow()
-                                }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: isFollowing ? "checkmark" : "plus")
-                                        .font(.system(size: 13, weight: .bold))
-                                    Text(isFollowing ? "Отслеживается" : "Отслеживать")
-                                        .font(.system(size: 14, weight: .semibold))
-                                }
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 20)
-                                .padding(.vertical, 11)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 22)
-                                        .fill(isFollowing ? Color.white.opacity(0.15) : app.accentColor)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 22)
-                                        .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
-                                )
+                    } label: {
+                        HStack(spacing: 6) {
+                            if isFollowing {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 13, weight: .semibold))
                             }
-                            .buttonStyle(.plain)
+                            Text(isFollowing ? "Вы подписаны" : "Подписаться")
+                                .font(.system(size: 14, weight: .medium))
                         }
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                        .padding(.horizontal, 16)
+                        .frame(height: 40)
+                        .background(Capsule().fill(Theme.Palette.surfaceElevated))
                     }
-                    .padding(.top, 8)
+                    .buttonStyle(PressableStyle())
+                    .accessibilityAddTraits(isFollowing ? .isSelected : [])
                 }
             }
-            .scaleEffect(scale, anchor: .top)
-            .offset(y: offsetY)
-            .frame(maxWidth: .infinity)
         }
-        .frame(height: 290)
+        .padding(.horizontal, Theme.Layout.screenInset)
     }
 
-    private var fallbackAvatar: some View {
+    private var avatar: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color.white.opacity(0.08), Color.white.opacity(0.02)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            Image(systemName: "person.fill")
-                .font(.system(size: 48, weight: .medium))
-                .foregroundStyle(.white.opacity(0.4))
+            Theme.Palette.muted
+            if let url = avatarURL {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        avatarPlaceholder
+                    }
+                }
+            } else {
+                avatarPlaceholder
+            }
         }
+    }
+
+    private var avatarPlaceholder: some View {
+        Image(systemName: "music.mic")
+            .font(.system(size: 30))
+            .foregroundStyle(Theme.Palette.textTertiary)
     }
 
     // MARK: - Tracks section
 
     private func tracksSection(_ tracks: [Track]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Популярные треки")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-
-                Spacer()
-
-                if tracks.count > 5 {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeading(title: "Популярные треки") {
+                if tracks.count > popularLimit {
                     Button {
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                        withAnimation(Theme.Motion.standard) {
                             showAllTracks.toggle()
                         }
                     } label: {
-                        Text(showAllTracks ? "Свернуть" : "Все")
-                            .font(.system(size: 13, weight: .semibold))
+                        Text(showAllTracks ? "Свернуть" : "Все \(tracks.count)")
+                            .font(Theme.Typography.secondary)
                             .foregroundStyle(Theme.Palette.textSecondary)
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, Theme.Layout.screenInset)
 
-            let displayTracks = showAllTracks ? tracks : Array(tracks.prefix(5))
+            if tracks.isEmpty {
+                Text("Треков нет")
+                    .font(Theme.Typography.secondary)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                    .padding(.horizontal, Theme.Layout.screenInset)
+                    .padding(.vertical, 8)
+            } else {
+                let displayTracks = showAllTracks ? tracks : Array(tracks.prefix(popularLimit))
 
-            LazyVStack(spacing: 0) {
-                ForEach(displayTracks) { track in
-                    TrackRowView(
-                        track: track,
-                        isPlaying: app.audio.currentTrack?.id == track.id && app.audio.isPlaying,
-                        onTap: {
-                            if let idx = tracks.firstIndex(of: track) {
-                                app.audio.play(queue: tracks, startAt: idx)
-                            }
-                        },
-                        onLikeToggle: { app.library.toggleLike(track) },
-                        liked: app.library.isLiked(track)
-                    )
+                LazyVStack(spacing: 0) {
+                    ForEach(displayTracks) { track in
+                        TrackRowView(
+                            track: track,
+                            isPlaying: app.audio.currentTrack?.id == track.id && app.audio.isPlaying,
+                            onTap: {
+                                if let idx = tracks.firstIndex(of: track) {
+                                    app.audio.play(queue: tracks, startAt: idx)
+                                }
+                            },
+                            onLikeToggle: { app.library.toggleLike(track) },
+                            liked: app.library.isLiked(track)
+                        )
+                    }
                 }
+                .padding(.horizontal, Theme.Layout.screenInset)
             }
-            .padding(.horizontal, Theme.Layout.screenInset)
         }
     }
 
@@ -341,108 +272,84 @@ struct ArtistView: View {
 
     private func albumsSection(_ dtos: [ArtistAlbumDTO]) -> some View {
         let albums = dtos.map { $0.toAlbum }
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("Альбомы и плейлисты")
-                .font(.system(size: 20, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .padding(.horizontal, Theme.Layout.screenInset)
+        return VStack(alignment: .leading, spacing: 0) {
+            SectionHeading("Альбомы и релизы")
 
             LazyVGrid(
                 columns: [
-                    GridItem(.flexible(), spacing: 14),
-                    GridItem(.flexible(), spacing: 14)
+                    GridItem(.flexible(), spacing: 12),
+                    GridItem(.flexible(), spacing: 12)
                 ],
                 spacing: 18
             ) {
                 ForEach(albums) { album in
                     NavigationLink(value: album) {
                         VStack(alignment: .leading, spacing: 8) {
-                            AsyncImage(url: album.artworkURL) { phase in
-                                if let image = phase.image {
-                                    image.resizable().scaledToFill()
-                                } else if phase.error != nil {
-                                    albumFallbackCover
-                                } else {
-                                    Rectangle()
-                                        .fill(Color.white.opacity(0.04))
-                                        .overlay {
-                                            ProgressView()
-                                                .tint(Theme.Palette.textTertiary)
-                                        }
+                            Color.clear
+                                .aspectRatio(1, contentMode: .fit)
+                                .overlay {
+                                    albumCover(album.artworkURL)
                                 }
-                            }
-                            .aspectRatio(1, contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(Color.white.opacity(0.06), lineWidth: 0.5)
-                            )
+                                .clipShape(RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous))
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(album.title)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(.white)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(Theme.Palette.textPrimary)
                                     .lineLimit(1)
                                 Text(album.artist)
-                                    .font(.system(size: 11))
+                                    .font(.system(size: 13))
                                     .foregroundStyle(Theme.Palette.textSecondary)
                                     .lineLimit(1)
                             }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableStyle())
                 }
             }
             .padding(.horizontal, Theme.Layout.screenInset)
         }
     }
 
-    private var albumFallbackCover: some View {
+    private func albumCover(_ url: URL?) -> some View {
         ZStack {
-            LinearGradient(
-                colors: [Color.white.opacity(0.08), Color.white.opacity(0.02)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            Image(systemName: "music.note")
-                .font(.system(size: 28, weight: .medium))
-                .foregroundStyle(.white.opacity(0.4))
+            Theme.Palette.muted
+            if let url {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        albumPlaceholder
+                    }
+                }
+            } else {
+                albumPlaceholder
+            }
         }
+    }
+
+    private var albumPlaceholder: some View {
+        Image(systemName: "music.note")
+            .font(.system(size: 28))
+            .foregroundStyle(Theme.Palette.textTertiary)
     }
 
     // MARK: - States
 
-    private var loadingState: some View {
-        VStack(spacing: 14) {
-            ProgressView()
-                .controlSize(.large)
-                .tint(.white)
-            Text("Загружаем данные артиста...")
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-        }
-        .frame(maxWidth: .infinity, minHeight: 200)
-        .padding(.top, 40)
-    }
-
     private func errorState(_ message: String) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 28))
-                .foregroundStyle(.orange)
-            Text(message)
-                .multilineTextAlignment(.center)
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-            Button("Повторить") {
+        EmptyStateView(systemImage: "exclamationmark.circle", title: message) {
+            Button {
                 Task { await loadArtist() }
+            } label: {
+                Text("Повторить")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                    .padding(.horizontal, 16)
+                    .frame(height: 36)
+                    .background(Capsule().fill(Theme.Palette.surfaceElevated))
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.white)
-            .foregroundStyle(.black)
+            .buttonStyle(PressableStyle())
         }
-        .padding(28)
-        .padding(.top, 24)
     }
 
     // MARK: - Loading
@@ -519,39 +426,6 @@ struct ArtistView: View {
         } catch {
             isFollowingLocally = currentStatus
             print("[ArtistView] Toggle follow failed: \(error)")
-        }
-    }
-}
-
-// MARK: - Backdrop
-
-private struct ArtistBackdrop: View {
-    let avatarURL: URL?
-
-    var body: some View {
-        ZStack {
-            Theme.Palette.background
-
-            if let avatarURL {
-                AsyncImage(url: avatarURL) { phase in
-                    if let image = phase.image {
-                        image
-                            .resizable()
-                            .scaledToFill()
-                            .blur(radius: 60, opaque: true)
-                            .opacity(0.35)
-                            .scaleEffect(1.2)
-                    }
-                }
-                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-                .clipped()
-            }
-
-            LinearGradient(
-                colors: [.black.opacity(0.35), .black.opacity(0.85)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
         }
     }
 }

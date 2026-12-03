@@ -2,7 +2,8 @@
 //  LibraryView.swift
 //  PrismMusic
 //
-//  Liked tracks and user custom playlists with grid presentation.
+//  Liked tracks, playlists, followed artists and listening history, switched
+//  with pill tabs under the page header.
 //
 import SwiftUI
 
@@ -10,7 +11,7 @@ struct LibraryView: View {
     @Environment(AppState.self) private var app
 
     enum LibraryTab: String, CaseIterable, Identifiable {
-        case favorites = "Избранное"
+        case favorites = "Любимое"
         case playlists = "Плейлисты"
         case artists = "Исполнители"
         case history = "История"
@@ -41,12 +42,13 @@ struct LibraryView: View {
 
                 if activeTab == .playlists {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 0) {
                             headerSection
                             pickerSection
+                                .padding(.bottom, 20)
                             playlistsSection
                         }
-                        .padding(.bottom, 140)
+                        .padding(.bottom, Theme.Layout.bottomClearance)
                     }
                     .scrollIndicators(.hidden)
                     .refreshable {
@@ -63,7 +65,7 @@ struct LibraryView: View {
                                 historyListRows
                             }
                         } header: {
-                            VStack(alignment: .leading, spacing: 16) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 headerSection
                                 pickerSection
                             }
@@ -71,6 +73,12 @@ struct LibraryView: View {
                             .listRowInsets(EdgeInsets())
                             .textCase(nil)
                         }
+
+                        Color.clear
+                            .frame(height: Theme.Layout.bottomClearance)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
@@ -113,7 +121,10 @@ struct LibraryView: View {
                     let desc = newPlaylistDescription.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !name.isEmpty {
                         Task {
-                            _ = await app.library.createPlaylist(name: name, description: desc)
+                            let created = await app.library.createPlaylist(name: name, description: desc)
+                            if created == nil {
+                                NoticeCenter.shared.show("Не удалось создать плейлист", isError: true)
+                            }
                         }
                     }
                     newPlaylistName = ""
@@ -127,91 +138,61 @@ struct LibraryView: View {
         }
     }
 
-    private var headerSection: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Медиатека")
-                    .font(Theme.Typography.largeTitle)
-                    .foregroundStyle(.white)
-                
-                if activeTab == .favorites {
-                    if !app.networkMonitor.isConnected {
-                        Text("Скачано \(tracksToDisplay.count) треков (офлайн)")
-                            .font(Theme.Typography.secondary)
-                            .foregroundStyle(Theme.Palette.textSecondary)
-                    } else {
-                        Text("\(app.library.likedTracks.count) понравившихся")
-                            .font(Theme.Typography.secondary)
-                            .foregroundStyle(Theme.Palette.textSecondary)
-                    }
-                } else if activeTab == .artists {
-                    Text("\(followedArtists.count) отслеживаемых")
-                        .font(Theme.Typography.secondary)
-                        .foregroundStyle(Theme.Palette.textSecondary)
-                } else {
-                    Text(app.settings.isLoggedIn ? "\(app.library.playlists.count) плейлистов" : "Личные плейлизации")
-                        .font(Theme.Typography.secondary)
-                        .foregroundStyle(Theme.Palette.textSecondary)
-                }
+    // MARK: - Header
+
+    private var headerMeta: String? {
+        switch activeTab {
+        case .favorites:
+            let count = tracksToDisplay.count
+            if !app.networkMonitor.isConnected {
+                return "Скачано \(count) \(pluralRu(count, "трек", "трека", "треков")), офлайн"
             }
-            
-            Spacer()
-            
+            return "\(count) \(pluralRu(count, "трек", "трека", "треков"))"
+        case .playlists:
+            guard app.settings.isLoggedIn else { return nil }
+            let count = app.library.playlists.count
+            return "\(count) \(pluralRu(count, "плейлист", "плейлиста", "плейлистов"))"
+        case .artists:
+            guard app.settings.isLoggedIn, !followedArtists.isEmpty else { return nil }
+            let count = followedArtists.count
+            return "\(count) \(pluralRu(count, "исполнитель", "исполнителя", "исполнителей"))"
+        case .history:
+            guard app.settings.isLoggedIn, !app.recent.tracks.isEmpty else { return nil }
+            let count = app.recent.tracks.count
+            return "\(count) \(pluralRu(count, "трек", "трека", "треков"))"
+        }
+    }
+
+    private var headerSection: some View {
+        ViewHeader(title: "Медиатека", meta: headerMeta) {
             if activeTab == .playlists && app.settings.isLoggedIn {
-                Button {
+                PillIconButton(systemImage: "plus", label: "Создать") {
                     isShowingCreateDialog = true
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 16, weight: .bold))
-                        .frame(width: 38, height: 38)
-                        .foregroundStyle(.white)
-                        .background(.white.opacity(0.08), in: Circle())
-                        .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 0.5))
                 }
-                .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, Theme.Layout.screenInset)
-        .padding(.top, 56)
     }
 
     private var pickerSection: some View {
-        HStack(spacing: 0) {
-            ForEach(LibraryTab.allCases) { tab in
-                Text(tab.rawValue)
-                    .font(.system(size: 11.5, weight: .bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .foregroundStyle(activeTab == tab ? .black : .white.opacity(0.7))
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity)
-                    .background(
-                        activeTab == tab ? Color.white : Color.clear,
-                        in: Capsule()
-                    )
-                    .onTapGesture {
-                        withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
-                            activeTab = tab
-                        }
-                    }
-            }
-        }
-        .padding(4)
-        .background(Color.white.opacity(0.06), in: Capsule())
-        .overlay(
-            Capsule()
-                .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
+        SegmentedTabs(
+            tabs: LibraryTab.allCases.map { SegmentedTab(id: $0, label: $0.rawValue) },
+            selection: $activeTab
         )
-        .padding(.horizontal, Theme.Layout.screenInset)
     }
+
+    private func emptyRow<Content: View>(_ content: Content) -> some View {
+        content
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+
+    // MARK: - Favorites
 
     @ViewBuilder
     private var favoritesListRows: some View {
         if tracksToDisplay.isEmpty {
-            emptyState
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+            emptyRow(emptyState)
         } else {
             ForEach(tracksToDisplay) { track in
                 TrackRowView(
@@ -233,7 +214,7 @@ struct LibraryView: View {
                         )
                     }
                 )
-                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+                .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -241,13 +222,14 @@ struct LibraryView: View {
                         app.library.toggleLike(track)
                         HapticFeedback.notification(.success)
                     } label: {
-                        Label("Удалить", systemImage: "trash.fill")
+                        Label("Убрать из любимого", systemImage: "heart.slash")
                     }
-                    .tint(.red)
                 }
             }
         }
     }
+
+    // MARK: - Playlists
 
     private var playlistsSection: some View {
         Group {
@@ -256,14 +238,18 @@ struct LibraryView: View {
             } else if app.library.playlists.isEmpty {
                 emptyPlaylistsState
             } else {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 16) {
+                LazyVGrid(
+                    columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                    alignment: .leading,
+                    spacing: 20
+                ) {
                     ForEach(app.library.playlists) { playlist in
                         NavigationLink {
                             PlaylistDetailView(album: playlist)
                         } label: {
                             PlaylistGridCard(playlist: playlist)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableStyle())
                         .contextMenu {
                             Button(role: .destructive) {
                                 Task {
@@ -280,29 +266,16 @@ struct LibraryView: View {
         }
     }
 
+    // MARK: - History
+
     @ViewBuilder
     private var historyListRows: some View {
         if !app.settings.isLoggedIn {
-            guestHistoryView
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-        } else if app.recent.isLoading {
-            HStack {
-                Spacer()
-                ProgressView()
-                    .tint(.white)
-                Spacer()
-            }
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .padding(.top, 40)
+            emptyRow(guestHistoryView)
+        } else if app.recent.isLoading && app.recent.tracks.isEmpty {
+            emptyRow(LoadingStateView())
         } else if app.recent.tracks.isEmpty {
-            emptyHistoryState
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+            emptyRow(emptyHistoryState)
         } else {
             ForEach(app.recent.tracks) { track in
                 let isLiked = app.library.isLiked(track)
@@ -323,7 +296,7 @@ struct LibraryView: View {
                         )
                     }
                 )
-                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+                .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
@@ -331,157 +304,88 @@ struct LibraryView: View {
                         app.library.toggleLike(track)
                         HapticFeedback.notification(.success)
                     } label: {
-                        Label(isLiked ? "Дизлайк" : "Лайк", systemImage: isLiked ? "heart.slash.fill" : "heart.fill")
+                        Label(isLiked ? "Убрать из любимого" : "В любимое", systemImage: isLiked ? "heart.slash" : "heart")
                     }
-                    .tint(isLiked ? .gray : .red)
+                    .tint(isLiked ? Color.gray : Theme.Palette.liked)
                 }
             }
         }
     }
 
+    // MARK: - Empty states
+
     private var guestHistoryView: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "person.crop.circle.badge.exclamationmark")
-                .font(.system(size: 48, weight: .light))
-                .foregroundStyle(Theme.Palette.textTertiary)
-            Text("Вход не выполнен")
-                .font(Theme.Typography.title)
-                .foregroundStyle(.white)
-            Text("Войдите в аккаунт, чтобы сохранять историю прослушиваний и синхронизировать её.")
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(.horizontal, 36)
-        .padding(.top, 60)
+        EmptyStateView(
+            systemImage: "person.crop.circle",
+            title: "Вход не выполнен",
+            message: "Войдите в аккаунт, чтобы видеть историю прослушиваний."
+        )
     }
 
     private var emptyHistoryState: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "clock.badge.slash")
-                .font(.system(size: 48, weight: .light))
-                .foregroundStyle(Theme.Palette.textTertiary)
-            Text("История пуста")
-                .font(Theme.Typography.title)
-                .foregroundStyle(.white)
-            Text("Здесь появятся треки, которые вы воспроизводите в приложении.")
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(.horizontal, 36)
-        .padding(.top, 60)
+        EmptyStateView(
+            systemImage: "clock",
+            title: "История пуста",
+            message: "Здесь будут треки, которые вы слушали."
+        )
     }
 
-
     private var emptyState: some View {
-        VStack(spacing: 14) {
-            Image(systemName: !app.networkMonitor.isConnected ? "wifi.slash" : "heart.slash")
-                .font(.system(size: 48, weight: .light))
-                .foregroundStyle(Theme.Palette.textTertiary)
-            Text(!app.networkMonitor.isConnected ? "Нет скачанных треков" : "Пока пусто")
-                .font(Theme.Typography.title)
-                .foregroundStyle(.white)
-            Text(!app.networkMonitor.isConnected ? "Скачайте треки в настройках, чтобы слушать их офлайн" : "Лайкни треки, и они появятся здесь")
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(.horizontal, 36)
-        .padding(.top, 60)
+        EmptyStateView(
+            systemImage: app.networkMonitor.isConnected ? "heart" : "wifi.slash",
+            title: app.networkMonitor.isConnected ? "Нет любимых треков" : "Нет скачанных треков",
+            message: app.networkMonitor.isConnected
+                ? "Нажмите на сердце у трека, чтобы добавить его сюда."
+                : "Скачайте треки в настройках, чтобы слушать их офлайн."
+        )
     }
 
     private var guestPlaylistsView: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "person.crop.circle.badge.exclamationmark")
-                .font(.system(size: 48, weight: .light))
-                .foregroundStyle(Theme.Palette.textTertiary)
-            Text("Вход не выполнен")
-                .font(Theme.Typography.title)
-                .foregroundStyle(.white)
-            Text("Войдите в аккаунт, чтобы создавать персональные плейлисты и синхронизировать их между вашими устройствами")
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(.horizontal, 36)
-        .padding(.top, 60)
+        EmptyStateView(
+            systemImage: "person.crop.circle",
+            title: "Вход не выполнен",
+            message: "Войдите в аккаунт, чтобы создавать плейлисты."
+        )
     }
 
     private var emptyPlaylistsState: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "music.note.list")
-                .font(.system(size: 48, weight: .light))
-                .foregroundStyle(Theme.Palette.textTertiary)
-            Text("Нет плейлистов")
-                .font(Theme.Typography.title)
-                .foregroundStyle(.white)
-            Text("У вас пока нет созданных плейлистов. Нажмите «+» вверху, чтобы создать свой первый плейлист")
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-                .multilineTextAlignment(.center)
+        EmptyStateView(
+            systemImage: "music.note.list",
+            title: "Плейлистов пока нет",
+            message: "Создайте первый плейлист."
+        ) {
+            PlayAllButton(label: "Создать плейлист", systemImage: "plus") {
+                isShowingCreateDialog = true
+            }
         }
-        .padding(.horizontal, 36)
-        .padding(.top, 60)
     }
 
     private var guestArtistsView: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "person.crop.circle.badge.exclamationmark")
-                .font(.system(size: 48, weight: .light))
-                .foregroundStyle(Theme.Palette.textTertiary)
-            Text("Вход не выполнен")
-                .font(Theme.Typography.title)
-                .foregroundStyle(.white)
-            Text("Войдите в аккаунт, чтобы отслеживать исполнителей.")
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(.horizontal, 36)
-        .padding(.top, 60)
+        EmptyStateView(
+            systemImage: "person.crop.circle",
+            title: "Вход не выполнен",
+            message: "Войдите в аккаунт, чтобы подписываться на исполнителей."
+        )
     }
 
     private var emptyArtistsState: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "person.3.fill")
-                .font(.system(size: 48, weight: .light))
-                .foregroundStyle(Theme.Palette.textTertiary)
-            Text("Список пуст")
-                .font(Theme.Typography.title)
-                .foregroundStyle(.white)
-            Text("Здесь появятся исполнители, которых вы отслеживаете.")
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(.horizontal, 36)
-        .padding(.top, 60)
+        EmptyStateView(
+            systemImage: "person.2",
+            title: "Нет исполнителей",
+            message: "Подпишитесь на исполнителя на его странице."
+        )
     }
+
+    // MARK: - Artists
 
     @ViewBuilder
     private var artistsListRows: some View {
         if !app.settings.isLoggedIn {
-            guestArtistsView
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+            emptyRow(guestArtistsView)
         } else if isLoadingArtists && followedArtists.isEmpty {
-            HStack {
-                Spacer()
-                ProgressView()
-                    .tint(.white)
-                Spacer()
-            }
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .padding(.top, 40)
+            emptyRow(LoadingStateView())
         } else if followedArtists.isEmpty {
-            emptyArtistsState
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+            emptyRow(emptyArtistsState)
         } else {
             ForEach(followedArtists) { artist in
                 Button {
@@ -491,29 +395,29 @@ struct LibraryView: View {
                         source: artist.source
                     )
                 } label: {
-                    HStack(spacing: 14) {
+                    HStack(spacing: 12) {
                         AsyncImage(url: URL(string: artist.avatarUrl ?? "")) { phase in
                             if let image = phase.image {
                                 image.resizable().scaledToFill()
                             } else {
-                                Circle().fill(Color.white.opacity(0.08))
+                                Circle().fill(Theme.Palette.muted)
                                     .overlay {
                                         Image(systemName: "person.fill")
-                                            .font(.system(size: 20))
-                                            .foregroundStyle(.white.opacity(0.4))
+                                            .font(.system(size: 18))
+                                            .foregroundStyle(Theme.Palette.textTertiary)
                                     }
                             }
                         }
-                        .frame(width: 50, height: 50)
+                        .frame(width: 48, height: 48)
                         .clipShape(Circle())
-                        .overlay(Circle().stroke(Color.white.opacity(0.08), lineWidth: 0.5))
-                        
-                        VStack(alignment: .leading, spacing: 4) {
+
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(artist.name)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
-                            
-                            HStack(spacing: 4) {
+                                .font(Theme.Typography.body)
+                                .foregroundStyle(Theme.Palette.textPrimary)
+                                .lineLimit(1)
+
+                            HStack(spacing: 5) {
                                 if artist.source.hasCustomIcon {
                                     Image(artist.source.rawValue)
                                         .resizable()
@@ -522,22 +426,23 @@ struct LibraryView: View {
                                         .frame(width: 10, height: 10)
                                 }
                                 Text(artist.source.label)
-                                    .font(.system(size: 11, weight: .medium))
+                                    .font(.system(size: 13))
                             }
                             .foregroundStyle(Theme.Palette.textSecondary)
                         }
-                        
-                        Spacer()
-                        
+
+                        Spacer(minLength: 8)
+
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.25))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.Palette.textTertiary)
                     }
+                    .padding(.horizontal, Theme.Layout.screenInset)
                     .padding(.vertical, 6)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                .buttonStyle(PressableStyle())
+                .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
@@ -561,53 +466,39 @@ struct PlaylistGridCard: View {
     let playlist: Album
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // Artwork cover
-            ZStack {
-                AsyncImage(url: playlist.artworkURL) { phase in
-                    if let image = phase.image {
-                        image
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        ZStack {
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.08), Color.white.opacity(0.02)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
+        VStack(alignment: .leading, spacing: 8) {
+            Theme.Palette.muted
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    AsyncImage(url: playlist.artworkURL) { phase in
+                        if let image = phase.image {
+                            image
+                                .resizable()
+                                .scaledToFill()
+                        } else {
                             Image(systemName: "music.note.list")
-                                .font(.system(size: 32, weight: .light))
-                                .foregroundStyle(.white.opacity(0.4))
+                                .font(.system(size: 28))
+                                .foregroundStyle(Theme.Palette.textTertiary)
                         }
                     }
                 }
-                .frame(width: (UIScreen.main.bounds.width - 48 - 16) / 2, height: (UIScreen.main.bounds.width - 48 - 16) / 2)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.white.opacity(0.1), lineWidth: 0.5)
-                )
-            }
-            
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous))
+
             VStack(alignment: .leading, spacing: 2) {
                 Text(playlist.title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Theme.Palette.textPrimary)
                     .lineLimit(1)
-                
-                Text(playlist.artist) // Displays description
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.Palette.textSecondary)
-                    .lineLimit(1)
+
+                if !playlist.artist.isEmpty {
+                    Text(playlist.artist) // Displays description
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                        .lineLimit(1)
+                }
             }
-            .padding(.horizontal, 4)
         }
-        .padding(8)
-        .prismGlass(cornerRadius: 16)
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(Color.white.opacity(0.06), lineWidth: 0.5)
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }
