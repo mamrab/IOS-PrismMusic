@@ -647,6 +647,54 @@ final class APIClient {
         }
         throw lastError
     }
+    /// `GET /api/music/wave`: a batch of the account's wave, or of the wave by
+    /// `seed` (then mood, character and language don't apply).
+    func waveBatch(
+        seed: Track?,
+        settings waveSettings: WaveSettings,
+        batchId: String?,
+        radioSessionId: String?,
+        playedIds: [String]
+    ) async throws -> WaveBatchResponse {
+        var items: [URLQueryItem] = []
+        if let seed {
+            let prefix = seed.id.split(separator: ":").first.map(String.init) ?? ""
+            let source = seed.source.flatMap { $0 == .other ? nil : $0.rawValue } ?? prefix
+            items += [
+                URLQueryItem(name: "seedId", value: seed.id),
+                URLQueryItem(name: "seedSource", value: source),
+                URLQueryItem(name: "seedTitle", value: seed.title),
+                URLQueryItem(name: "seedArtist", value: seed.artist),
+            ]
+        } else {
+            items += [
+                URLQueryItem(name: "mood", value: waveSettings.mood.rawValue),
+                URLQueryItem(name: "diversity", value: waveSettings.diversity.rawValue),
+                URLQueryItem(name: "language", value: waveSettings.language.rawValue),
+            ]
+        }
+        if let batchId { items.append(URLQueryItem(name: "batchId", value: batchId)) }
+        if let radioSessionId { items.append(URLQueryItem(name: "radioSessionId", value: radioSessionId)) }
+        if !playedIds.isEmpty {
+            items.append(URLQueryItem(name: "playedIds", value: playedIds.suffix(60).joined(separator: ",")))
+        }
+        if settings.isLoggedIn {
+            items.append(URLQueryItem(name: "userId", value: settings.userId))
+        }
+        return try await executeWithFailover(path: "/api/music/wave", queryItems: items, as: WaveBatchResponse.self)
+    }
+
+    /// `POST /api/music/wave/feedback`. Failures don't matter to playback and are ignored.
+    func waveFeedback(_ feedback: WaveFeedback) async {
+        guard let body = try? JSONEncoder().encode(feedback) else { return }
+        _ = try? await executeWithFailover(
+            path: "/api/music/wave/feedback",
+            method: "POST",
+            bodyData: body,
+            as: WaveFeedbackResponse.self
+        )
+    }
+
     /// `GET /api/music/recommend` — fetches recommended/similar tracks for track flow.
     func recommendTracks(id: String, source: String, title: String, artist: String, userId: String?) async throws -> [Track] {
         var queryItems = [
@@ -703,9 +751,9 @@ enum APIError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidBackendURL:
-            return "Некорректный URL бэкенда. Проверь Settings."
+            return "Неверный адрес сервера. Проверьте настройки."
         case .invalidResponse:
-            return "Сервер вернул неожиданный ответ."
+            return "Сервер ответил не так, как ожидалось."
         case .httpStatus(let code, _):
             return "Ошибка сервера (\(code))."
         }

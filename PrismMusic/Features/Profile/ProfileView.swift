@@ -105,18 +105,7 @@ struct ProfileView: View {
     // MARK: - Media URL Resolver
 
     private func resolveMediaURL(_ pathOrUrl: String?) -> URL? {
-        guard let str = pathOrUrl?.trimmingCharacters(in: .whitespacesAndNewlines), !str.isEmpty else { return nil }
-        if str.starts(with: "http://") || str.starts(with: "https://") {
-            return URL(string: str)
-        }
-        let stored = UserDefaults.standard.string(forKey: "prism.backendURL") ?? ""
-        let backend = stored.isEmpty ? APIConfig.defaultBackendURL : stored
-        var cleanBackend = backend.trimmingCharacters(in: .whitespacesAndNewlines)
-        if cleanBackend.hasSuffix("/") {
-            cleanBackend.removeLast()
-        }
-        let cleanPath = str.starts(with: "/") ? str : "/\(str)"
-        return URL(string: "\(cleanBackend)\(cleanPath)")
+        MediaURL.resolve(string: pathOrUrl)
     }
 
     /// Public link to the profile on the server chosen in Settings.
@@ -150,7 +139,7 @@ struct ProfileView: View {
     @ViewBuilder
     private func bannerBackground(_ bannerUrl: String?) -> some View {
         if let url = resolveMediaURL(bannerUrl) {
-            AsyncImage(url: url) { phase in
+            CachedAsyncImage(url: url) { phase in
                 if let image = phase.image {
                     image
                         .resizable()
@@ -173,7 +162,7 @@ struct ProfileView: View {
             ZStack {
                 Theme.Palette.muted
                 if let url = resolveMediaURL(stats.avatarUrl) {
-                    AsyncImage(url: url) { phase in
+                    CachedAsyncImage(url: url) { phase in
                         if let image = phase.image {
                             image.resizable().scaledToFill()
                         } else {
@@ -447,7 +436,7 @@ struct ProfileView: View {
                             ZStack {
                                 Theme.Palette.muted
                                 if let url = resolveMediaURL(artist.coverUrl) {
-                                    AsyncImage(url: url) { phase in
+                                    CachedAsyncImage(url: url) { phase in
                                         if let image = phase.image {
                                             image.resizable().scaledToFill()
                                         } else {
@@ -638,7 +627,7 @@ struct EditProfileSheet: View {
                                 .foregroundStyle(Theme.Palette.destructive)
                         } else if let track = selectedPinnedTrack {
                             HStack(spacing: 12) {
-                                AsyncImage(url: track.artworkURL) { phase in
+                                CachedAsyncImage(url: track.artworkURL) { phase in
                                     if let image = phase.image {
                                         image.resizable().scaledToFill()
                                     } else {
@@ -821,8 +810,8 @@ struct EditProfileSheet: View {
             Image(uiImage: uiImage)
                 .resizable()
                 .scaledToFill()
-        } else if let url = URL(string: urlStr) {
-            AsyncImage(url: url) { phase in
+        } else if let url = MediaURL.resolve(string: urlStr) {
+            CachedAsyncImage(url: url) { phase in
                 if let image = phase.image {
                     image.resizable().scaledToFill()
                 } else {
@@ -936,7 +925,7 @@ struct PinnedTrackSearchSheet: View {
                                 dismiss()
                             } label: {
                                 HStack(spacing: 12) {
-                                    AsyncImage(url: track.artworkURL) { phase in
+                                    CachedAsyncImage(url: track.artworkURL) { phase in
                                         if let image = phase.image {
                                             image.resizable().scaledToFill()
                                         } else {

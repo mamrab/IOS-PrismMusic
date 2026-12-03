@@ -251,7 +251,7 @@ struct CoverBackdrop: View {
     var body: some View {
         ZStack {
             if let url {
-                AsyncImage(url: url) { phase in
+                CachedAsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image
                             .resizable()
@@ -323,7 +323,7 @@ struct CoverThumb: View {
         ZStack {
             Theme.Palette.muted
             if let url {
-                AsyncImage(url: url) { phase in
+                CachedAsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()
                     } else {

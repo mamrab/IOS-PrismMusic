@@ -94,10 +94,7 @@ struct ArtistView: View {
     // MARK: - Computed
 
     private var avatarURL: URL? {
-        if let urlStr = artistData?.avatarUrl, !urlStr.isEmpty {
-            return URL(string: urlStr)
-        }
-        return nil
+        MediaURL.resolve(string: artistData?.avatarUrl)
     }
 
     private var followersText: String? {
@@ -201,7 +198,7 @@ struct ArtistView: View {
         ZStack {
             Theme.Palette.muted
             if let url = avatarURL {
-                AsyncImage(url: url) { phase in
+                CachedAsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()
                     } else {
@@ -315,7 +312,7 @@ struct ArtistView: View {
         ZStack {
             Theme.Palette.muted
             if let url {
-                AsyncImage(url: url) { phase in
+                CachedAsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()
                     } else {

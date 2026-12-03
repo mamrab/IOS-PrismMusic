@@ -247,8 +247,8 @@ struct CommentsView: View {
     @ViewBuilder
     private func userAvatar(urlStr: String?) -> some View {
         ZStack {
-            if let urlStr, let url = URL(string: urlStr) {
-                AsyncImage(url: url) { phase in
+            if let url = MediaURL.resolve(string: urlStr) {
+                CachedAsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()
                     } else {

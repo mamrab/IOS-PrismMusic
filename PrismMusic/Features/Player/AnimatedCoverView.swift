@@ -71,7 +71,7 @@ struct AnimatedCoverView: View {
     @ViewBuilder
     private var artwork: some View {
         if let url = track?.artworkURL {
-            AsyncImage(url: url) { phase in
+            CachedAsyncImage(url: url) { phase in
                 ZStack {
                     if let image = phase.image {
                         image

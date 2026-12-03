@@ -17,7 +17,7 @@ struct ImmersiveBackground: View {
             Theme.Palette.background
 
             if app.settings.immersiveMode, let url = app.audio.currentTrack?.artworkURL {
-                AsyncImage(url: url) { phase in
+                CachedAsyncImage(url: url) { phase in
                     ZStack {
                         if let image = phase.image {
                             image

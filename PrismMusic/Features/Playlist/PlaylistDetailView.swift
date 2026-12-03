@@ -106,7 +106,7 @@ struct PlaylistDetailView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 16) {
-            AsyncImage(url: playlistCoverURL) { phase in
+            CachedAsyncImage(url: playlistCoverURL) { phase in
                 if let image = phase.image {
                     image
                         .resizable()

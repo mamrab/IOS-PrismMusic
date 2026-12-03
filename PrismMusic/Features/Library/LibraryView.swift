@@ -396,7 +396,7 @@ struct LibraryView: View {
                     )
                 } label: {
                     HStack(spacing: 12) {
-                        AsyncImage(url: URL(string: artist.avatarUrl ?? "")) { phase in
+                        CachedAsyncImage(url: MediaURL.resolve(string: artist.avatarUrl)) { phase in
                             if let image = phase.image {
                                 image.resizable().scaledToFill()
                             } else {
@@ -470,7 +470,7 @@ struct PlaylistGridCard: View {
             Theme.Palette.muted
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
-                    AsyncImage(url: playlist.artworkURL) { phase in
+                    CachedAsyncImage(url: playlist.artworkURL) { phase in
                         if let image = phase.image {
                             image
                                 .resizable()

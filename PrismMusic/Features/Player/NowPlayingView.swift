@@ -735,7 +735,7 @@ private struct Backdrop: View {
             Theme.Palette.background
 
             if let url = app.audio.currentTrack?.artworkURL {
-                AsyncImage(url: url) { phase in
+                CachedAsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image
                             .resizable()

@@ -40,6 +40,11 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         ViewHeader(title: "Главная")
 
+                        if app.networkMonitor.isConnected {
+                            WaveCard()
+                                .padding(.bottom, 20)
+                        }
+
                         if !app.networkMonitor.isConnected {
                             offlinePlaceholder
                         } else {
@@ -278,7 +283,7 @@ struct AlbumCardView: View {
 
     @ViewBuilder
     private var coverImage: some View {
-        AsyncImage(url: album.artworkURL) { phase in
+        CachedAsyncImage(url: album.artworkURL) { phase in
             if let image = phase.image {
                 image.resizable()
                     .scaledToFill()
