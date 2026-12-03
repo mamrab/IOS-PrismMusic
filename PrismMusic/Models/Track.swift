@@ -62,16 +62,9 @@ struct Track: Identifiable, Hashable, Codable, Sendable {
         self.durationSeconds = try? container.decode(Double.self, forKey: .durationSeconds)
         self.source = try? container.decode(TrackSource.self, forKey: .source)
 
-        // Cover: backend sends either `cover` (URL) or `coverUrl` (string)
-        if let coverURL = try? container.decode(URL.self, forKey: .cover) {
-            self.cover = coverURL
-        } else if let coverString = try? container.decode(String.self, forKey: .coverUrl) {
-            self.cover = URL(string: coverString)
-        } else if let coverString = try? container.decode(String.self, forKey: .cover) {
-            self.cover = URL(string: coverString)
-        } else {
-            self.cover = nil
-        }
+        // Cover: `cover` or `coverUrl`, in any of the shapes MediaURL.parse knows.
+        let coverValues = [CodingKeys.cover, CodingKeys.coverUrl].compactMap { try? container.decode(String.self, forKey: $0) }
+        self.cover = coverValues.lazy.compactMap { MediaURL.parse($0) }.first
 
         // Stream URL: backend sends either `url` or `audioUrl`
         if let url = try? container.decode(URL.self, forKey: .streamURL) {
@@ -151,21 +144,7 @@ struct Album: Identifiable, Hashable, Codable, Sendable {
     var artworkURL: URL? { proxyArtworkURL(cover) }
 }
 
-/// Helper function to proxy SoundCloud artwork URLs through our Next.js backend.
+/// URL to load a cover from. See MediaURL for the shapes it handles.
 func proxyArtworkURL(_ originalURL: URL?) -> URL? {
-    guard let originalURL = originalURL else { return nil }
-    let urlString = originalURL.absoluteString
-    if urlString.contains("sndcdn.com") {
-        let stored = UserDefaults.standard.string(forKey: "prism.backendURL") ?? ""
-        let backend = stored.isEmpty ? "https://prismmusic.onrender.com" : stored
-        var cleanBackend = backend.trimmingCharacters(in: .whitespacesAndNewlines)
-        if cleanBackend.hasSuffix("/") {
-            cleanBackend.removeLast()
-        }
-        if let encodedUrl = urlString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-           let proxied = URL(string: "\(cleanBackend)/api/music/artwork?url=\(encodedUrl)") {
-            return proxied
-        }
-    }
-    return originalURL
+    MediaURL.resolve(originalURL)
 }

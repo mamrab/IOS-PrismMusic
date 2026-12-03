@@ -31,31 +31,30 @@ struct PlaylistDetailView: View {
         _playlistCoverURL = State(initialValue: album.artworkURL)
     }
 
+    private var trackCountText: String? {
+        guard !tracks.isEmpty else { return nil }
+        return "\(tracks.count) \(pluralRu(tracks.count, "трек", "трека", "треков"))"
+    }
+
     var body: some View {
-        ZStack {
-            // Immersive background matching NowPlayingView style
-            Backdrop(coverURL: playlistCoverURL)
+        ZStack(alignment: .top) {
+            Theme.Palette.background
                 .ignoresSafeArea()
 
+            CoverBackdrop(url: playlistCoverURL, height: 380)
+                .ignoresSafeArea(edges: .top)
+
             ScrollView {
-                VStack(spacing: 0) {
-                    // Header / cover detail
+                VStack(alignment: .leading, spacing: 0) {
                     header
-                        .padding(.top, 70) // space for back button
+                        .padding(.top, 70) // room for the back button
 
-                    // Controls (Play All)
-                    if !tracks.isEmpty {
-                        controlsSection
-                            .padding(.top, 24)
-                    }
+                    controlsSection
+                        .padding(.top, 20)
 
-                    // Tracks list
                     Group {
                         if isLoading {
-                            ProgressView()
-                                .tint(.white)
-                                .controlSize(.large)
-                                .padding(.top, 40)
+                            LoadingStateView()
                         } else if let errorMessage {
                             errorView(errorMessage)
                         } else if tracks.isEmpty {
@@ -64,12 +63,11 @@ struct PlaylistDetailView: View {
                             tracksList
                         }
                     }
-                    .padding(.top, 24)
+                    .padding(.top, Theme.Layout.sectionSpacing - 8)
                 }
-                .padding(.bottom, 140)
+                .padding(.bottom, Theme.Layout.bottomClearance)
             }
             .scrollIndicators(.hidden)
-
         }
         .overlay(alignment: .topLeading) {
             Button {
@@ -78,28 +76,13 @@ struct PlaylistDetailView: View {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 16, weight: .semibold))
                     .frame(width: 44, height: 44)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.Palette.textPrimary)
                     .contentShape(Circle())
             }
             .buttonStyle(GlassCircleButtonStyle())
+            .accessibilityLabel("Назад")
             .padding(.leading, Theme.Layout.screenInset)
             .padding(.top, 52)
-        }
-        .overlay(alignment: .topTrailing) {
-            if album.source == .other {
-                Button {
-                    isShowingEditSheet = true
-                } label: {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 16, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                        .foregroundStyle(.white)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(GlassCircleButtonStyle())
-                .padding(.trailing, Theme.Layout.screenInset)
-                .padding(.top, 52)
-            }
         }
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
@@ -122,93 +105,81 @@ struct PlaylistDetailView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 20) {
-            // Album cover image with ambient glow
-            ZStack {
-                AsyncImage(url: playlistCoverURL) { phase in
-                    if let image = phase.image {
-                        image
-                            .resizable()
-                            .scaledToFill()
-                            .blur(radius: 28, opaque: false)
-                            .opacity(0.55)
-                            .scaleEffect(0.95)
-                            .offset(y: 10)
-                    }
+        VStack(alignment: .leading, spacing: 16) {
+            CachedAsyncImage(url: playlistCoverURL) { phase in
+                if let image = phase.image {
+                    image
+                        .resizable()
+                        .scaledToFill()
+                } else if phase.error != nil || playlistCoverURL == nil {
+                    fallbackCover
+                } else {
+                    Theme.Palette.muted
                 }
-                .frame(width: 180, height: 180)
-                
-                AsyncImage(url: playlistCoverURL) { phase in
-                    if let image = phase.image {
-                        image
-                            .resizable()
-                            .scaledToFill()
-                    } else if phase.error != nil {
-                        fallbackCover
-                    } else {
-                        Rectangle()
-                            .fill(Color.white.opacity(0.04))
-                            .overlay {
-                                ProgressView()
-                                    .tint(Theme.Palette.textTertiary)
-                            }
-                    }
-                }
-                .frame(width: 180, height: 180)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
-                )
             }
+            .frame(width: 168, height: 168)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous))
 
-            VStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(playlistTitle)
-                    .font(.system(size: 26, weight: .black, design: .rounded))
-                    .tracking(-0.3)
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
+                    .font(Theme.Typography.largeTitle)
+                    .tracking(-0.4)
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                    .lineLimit(2)
 
-                HStack(spacing: 8) {
+                if !playlistDescription.isEmpty {
                     Text(playlistDescription)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(Theme.Typography.secondary)
                         .foregroundStyle(Theme.Palette.textSecondary)
+                        .lineLimit(2)
+                }
+
+                if let trackCountText {
+                    Text(trackCountText)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Palette.textTertiary)
+                        .padding(.top, 2)
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Theme.Layout.screenInset)
     }
 
     private var fallbackCover: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color.white.opacity(0.08), Color.white.opacity(0.02)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            Image(systemName: "music.note")
-                .font(.system(size: 48, weight: .medium))
-                .foregroundStyle(.white.opacity(0.4))
+            Theme.Palette.muted
+            Image(systemName: "music.note.list")
+                .font(.system(size: 44))
+                .foregroundStyle(Theme.Palette.textTertiary)
         }
-        .frame(width: 180, height: 180)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var controlsSection: some View {
-        Button {
-            app.audio.play(queue: tracks, startAt: 0)
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 16, weight: .bold))
-                Text("Слушать")
-                    .font(.system(size: 15, weight: .semibold))
+        HStack(spacing: 8) {
+            PlayAllButton(disabled: tracks.isEmpty) {
+                app.audio.play(queue: tracks, startAt: 0)
             }
-            .foregroundStyle(.black)
-            .padding(.horizontal, 36)
-            .padding(.vertical, 13)
+
+            PillIconButton(systemImage: "shuffle") {
+                let shuffled = tracks.shuffled()
+                guard !shuffled.isEmpty else { return }
+                app.audio.play(queue: shuffled, startAt: 0)
+            }
+            .disabled(tracks.isEmpty)
+            .opacity(tracks.isEmpty ? 0.5 : 1)
+            .accessibilityLabel("Перемешать")
+
+            if album.source == .other {
+                PillIconButton(systemImage: "pencil") {
+                    isShowingEditSheet = true
+                }
+                .accessibilityLabel("Редактировать плейлист")
+            }
+
+            Spacer(minLength: 0)
         }
-        .buttonStyle(PlayButtonStyle())
+        .padding(.horizontal, Theme.Layout.screenInset)
     }
 
     private var tracksList: some View {
@@ -243,38 +214,25 @@ struct PlaylistDetailView: View {
                 )
             }
         }
-        .padding(.horizontal, Theme.Layout.screenInset)
     }
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "music.note.list")
-                .font(.system(size: 36, weight: .light))
-                .foregroundStyle(Theme.Palette.textTertiary)
-            Text("Нет треков")
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-        }
-        .padding(.top, 40)
+        EmptyStateView(
+            systemImage: "music.note.list",
+            title: "В плейлисте нет треков",
+            message: album.source == .other ? "Добавляйте треки через меню трека: «Добавить в плейлист»." : nil
+        )
     }
 
     private func errorView(_ message: String) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 28))
-                .foregroundStyle(.orange)
-            Text(message)
-                .font(Theme.Typography.secondary)
-                .foregroundStyle(Theme.Palette.textSecondary)
-                .multilineTextAlignment(.center)
-            Button("Повторить") {
+        EmptyStateView(
+            systemImage: "exclamationmark.triangle",
+            title: message
+        ) {
+            PillIconButton(systemImage: "arrow.clockwise", label: "Повторить") {
                 Task { await loadTracks() }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.white)
-            .foregroundStyle(.black)
         }
-        .padding(28)
     }
 
     private func loadTracks() async {
@@ -291,37 +249,6 @@ struct PlaylistDetailView: View {
             print("[PlaylistDetail] Error loading tracks: \(error)")
         }
         isLoading = false
-    }
-}
-
-private struct Backdrop: View {
-    let coverURL: URL?
-
-    var body: some View {
-        ZStack {
-            Theme.Palette.background
-
-            if let coverURL {
-                AsyncImage(url: coverURL) { phase in
-                    if let image = phase.image {
-                        image
-                            .resizable()
-                            .scaledToFill()
-                            .blur(radius: 60, opaque: true)
-                            .opacity(0.4)
-                            .scaleEffect(1.2)
-                    }
-                }
-                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-                .clipped()
-            }
-
-            LinearGradient(
-                colors: [.black.opacity(0.45), .black.opacity(0.85)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
     }
 }
 

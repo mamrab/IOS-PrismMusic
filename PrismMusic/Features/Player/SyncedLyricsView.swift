@@ -2,9 +2,9 @@
 //  SyncedLyricsView.swift
 //  PrismMusic
 //
-//  Synchronised lyrics with word-level highlighting — High Performance Edition.
-//  Uses Equatable LineViews and binary search active line indexing to ensure 60/120 FPS
-//  without frame drops on iOS.
+//  Synchronised lyrics with word-level highlighting. Lines are Equatable
+//  views and the active line is found with a binary search, so the list
+//  only redraws the line that changes.
 //
 
 import SwiftUI
@@ -24,9 +24,9 @@ struct SyncedLyricsView: View {
             if let lyrics, !lyrics.lines.isEmpty {
                 content(lines: lyrics.lines, isSynced: lyrics.isSynced)
             } else if lyrics == nil {
-                placeholder(symbol: "waveform", text: "Загружаем текст...")
+                placeholder(symbol: "waveform", text: "Загружаем текст…")
             } else {
-                placeholder(symbol: "music.mic", text: "Нет текста для этого трека")
+                placeholder(symbol: "music.mic", text: "У этого трека нет текста")
             }
         }
         .onAppear {
@@ -98,10 +98,10 @@ struct SyncedLyricsView: View {
     private func placeholder(symbol: String, text: String) -> some View {
         VStack(spacing: 14) {
             Image(systemName: symbol)
-                .font(.system(size: 32, weight: .light))
-                .foregroundStyle(Theme.Palette.textTertiary)
+                .font(.system(size: 26, weight: .regular))
+                .foregroundStyle(Theme.Palette.textSecondary)
             Text(text)
-                .font(.system(size: 14, weight: .medium))
+                .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(Theme.Palette.textSecondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -191,12 +191,11 @@ private struct LineView: View, Equatable {
             } else {
                 Text(line.text)
                     .foregroundStyle(lineOnlyTextColor)
-                    .shadow(color: isActive ? .white.opacity(0.3) : .clear, radius: 10, x: 0, y: 0)
             }
         }
-        .font(.system(size: 24, weight: .bold, design: .rounded))
+        .font(.system(size: 24, weight: .semibold))
+        .tracking(-0.3)
         .opacity(lineOpacity)
-        .shadow(color: isActive ? .white.opacity(0.15) : .clear, radius: 8, x: 0, y: 0)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

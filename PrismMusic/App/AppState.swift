@@ -64,8 +64,7 @@ final class AppState {
             )
             
             guard let matchedTrack = results.first else {
-                audio.errorMessage = "Трек не найден на \(targetSource.label)"
-                audio.showError = true
+                NoticeCenter.shared.show("Не нашли трек на \(targetSource.label)", isError: true)
                 return
             }
             
@@ -93,12 +92,10 @@ final class AppState {
                 await downloadStore.downloadTrack(replacedTrack)
             }
             
-            audio.errorMessage = "Трек успешно заменен на \(targetSource.label)!"
-            audio.showError = true
+            NoticeCenter.shared.show("Теперь трек играет из \(targetSource.label)")
         } catch {
             print("[AppState] Find and replace failed: \(error)")
-            audio.errorMessage = "Ошибка замены: \(error.localizedDescription)"
-            audio.showError = true
+            NoticeCenter.shared.show("Не удалось заменить трек", isError: true)
         }
     }
 

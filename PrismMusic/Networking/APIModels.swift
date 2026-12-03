@@ -36,7 +36,7 @@ struct SearchResponse: Decodable, Sendable {
                     title: p.name ?? "Плейлист",
                     artist: p.description ?? "SoundCloud",
                     year: nil,
-                    cover: p.coverUrl.flatMap { URL(string: $0) },
+                    cover: MediaURL.parse(p.coverUrl),
                     source: TrackSource(rawValue: p.source?.lowercased() ?? "soundcloud") ?? .soundcloud,
                     tracks: nil
                 )
@@ -93,7 +93,7 @@ struct RecommendationsResponse: Decodable, Sendable {
                     title: playlist.name,
                     artist: playlist.description ?? playlist.source ?? "SoundCloud",
                     year: nil,
-                    cover: playlist.coverUrl.flatMap { URL(string: $0) },
+                    cover: MediaURL.parse(playlist.coverUrl),
                     source: TrackSource(rawValue: playlist.source ?? "soundcloud") ?? .soundcloud,
                     tracks: nil
                 )
@@ -191,7 +191,7 @@ struct UserPlaylistDTO: Decodable, Sendable {
             title: name,
             artist: description ?? "Мой плейлист",
             year: nil,
-            cover: coverUrl.flatMap { URL(string: $0) },
+            cover: MediaURL.parse(coverUrl),
             source: .other,
             tracks: tracks
         )
@@ -281,7 +281,7 @@ struct ArtistAlbumDTO: Decodable, Sendable {
             title: name ?? "Альбом",
             artist: description ?? source ?? "Неизвестный",
             year: nil,
-            cover: coverUrl.flatMap { URL(string: $0) },
+            cover: MediaURL.parse(coverUrl),
             source: TrackSource(rawValue: source ?? "soundcloud") ?? .soundcloud,
             tracks: nil
         )

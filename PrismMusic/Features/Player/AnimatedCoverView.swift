@@ -2,11 +2,10 @@
 //  AnimatedCoverView.swift
 //  PrismMusic
 //
-//  Clean and high-performance album cover representation for the Prism player:
-//   - Centered square cover with rounded corners and high-quality rendering.
-//   - Subtle shadow and dominant-color glow effects behind the cover.
-//   - Gyroscope parallax, organic drift, and breathing animations when enabled.
-//   - Smooth spring scale animation (1.0 when playing, 0.82 when paused) for visual feedback.
+//  Cover of the full-screen player:
+//   - square cover, 12pt corners, hairline border, one soft shadow
+//   - gyroscope tilt when "animated cover" is on in the settings
+//   - shrinks a little on pause (1.0 playing, 0.9 paused)
 //
 
 import SwiftUI
@@ -20,7 +19,6 @@ struct AnimatedCoverView: View {
     /// Side length in points. Square aspect enforced.
     let size: CGFloat
 
-    @State private var dominantColor: Color = .white
     @StateObject private var motion = MotionManager.shared
 
     private var animatedCoverEnabled: Bool {
@@ -29,27 +27,15 @@ struct AnimatedCoverView: View {
 
     var body: some View {
         ZStack {
-            // Radiant glow tinted with the cover's dominant colour
-            RoundedRectangle(cornerRadius: size * 0.07, style: .continuous)
-                .fill(dominantColor.opacity(0.4))
-                .blur(radius: size * 0.20)
-                .offset(y: size * 0.04)
-                .scaleEffect(0.92)
-
-            // Actual artwork
             artwork
                 .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: size * 0.06, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: size * 0.06, style: .continuous)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
+                    RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous)
+                        .strokeBorder(Theme.Palette.border, lineWidth: 0.5)
                 )
-                .shadow(
-                    color: .black.opacity(isPlaying ? 0.45 : 0.15),
-                    radius: isPlaying ? 30 : 15,
-                    y: isPlaying ? 16 : 8
-                )
-                .scaleEffect(isPlaying ? 1.0 : 0.82)
+                .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+                .scaleEffect(isPlaying ? 1.0 : 0.9)
                 .rotation3DEffect(
                     animatedCoverEnabled ? .degrees(motion.pitch * 6) : .zero,
                     axis: (x: 1, y: 0, z: 0),
@@ -63,9 +49,6 @@ struct AnimatedCoverView: View {
                 .animation(.spring(response: 0.6, dampingFraction: 0.7), value: isPlaying)
         }
         .frame(width: size, height: size)
-        .task(id: track?.artworkURL) {
-            await refreshDominantColor()
-        }
         .onAppear {
             if animatedCoverEnabled {
                 motion.start()
@@ -88,7 +71,7 @@ struct AnimatedCoverView: View {
     @ViewBuilder
     private var artwork: some View {
         if let url = track?.artworkURL {
-            AsyncImage(url: url) { phase in
+            CachedAsyncImage(url: url) { phase in
                 ZStack {
                     if let image = phase.image {
                         image
@@ -111,24 +94,13 @@ struct AnimatedCoverView: View {
 
     private var fallback: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color.white.opacity(0.08), Color.white.opacity(0.02)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )
+            Theme.Palette.muted
             Image(systemName: "music.note")
-                .font(.system(size: size * 0.3, weight: .medium))
-                .foregroundStyle(.white.opacity(0.4))
+                .font(.system(size: size * 0.3, weight: .regular))
+                .foregroundStyle(Theme.Palette.textTertiary)
         }
     }
 
-    // MARK: - Dominant Color
-
-    private func refreshDominantColor() async {
-        guard let url = track?.artworkURL else { dominantColor = .white; return }
-        if let color = await ColorExtractor.dominantColor(from: url) {
-            withAnimation(.easeInOut(duration: 0.6)) { dominantColor = color }
-        }
-    }
 }
 
 // MARK: - Gyroscope Motion Manager

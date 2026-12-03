@@ -48,6 +48,25 @@ final class AudioPlayer {
     var showError: Bool = false
     var isLoadingStream = false
 
+    // MARK: - My Wave state
+
+    /// True while the queue is "Моя волна" (the account's or by track); the
+    /// next batch is fetched before the queue runs out.
+    private(set) var isWaveActive = false
+    /// The track a wave by track started from; nil for the account's wave.
+    private(set) var waveSeed: Track?
+    private(set) var isStartingWave = false
+    var waveSettings = WaveSettings.load() {
+        didSet { waveSettings.save() }
+    }
+    private var waveBatchId: String?
+    private var waveRadioSessionId: String?
+    private var wavePlayedIds: [String] = []
+    private var isFetchingWaveBatch = false
+    private var waveAdvancePending = false
+    private var waveGeneration = 0
+    private var lastWaveStartedTrackId: String?
+
     var volume: Float {
         get { storedVolume }
         set {
@@ -112,6 +131,7 @@ final class AudioPlayer {
     /// Replace the queue and start playing the first track.
     func play(queue tracks: [Track], startAt index: Int = 0) {
         guard !tracks.isEmpty else { return }
+        endWave()
         let clampedIndex = max(0, min(index, tracks.count - 1))
         self.queue = tracks
         self.currentIndex = clampedIndex
@@ -119,57 +139,142 @@ final class AudioPlayer {
         load(track: tracks[clampedIndex], autoplay: true)
     }
 
-    /// Fetches track recommendations (flow) and sets up the player queue.
+    /// "Моя волна по треку". Kept under the old name for existing callers.
     func startStream(seed: Track, client: APIClient, userId: String?) async {
-        isLoadingStream = true
+        await startWave(seed: seed)
+    }
+
+    // MARK: - My Wave
+
+    /// Starts "Моя волна": the account's wave, or the wave by `seed`.
+    func startWave(seed: Track? = nil) async {
+        guard !isStartingWave else { return }
+        isStartingWave = true
+        isLoadingStream = seed != nil
+        defer {
+            isStartingWave = false
+            isLoadingStream = false
+        }
         do {
-            let recommendations = try await client.recommendTracks(
-                id: seed.id,
-                source: seed.source?.rawValue ?? "soundcloud",
-                title: seed.title,
-                artist: seed.artist,
-                userId: userId
+            let batch = try await api.waveBatch(
+                seed: seed,
+                settings: waveSettings,
+                batchId: nil,
+                radioSessionId: nil,
+                playedIds: []
             )
-            
-            // Deduplicate: seed track is always first, then recommended ones
-            var seen = Set<String>([seed.id])
-            var streamTracks = [seed]
-            for t in recommendations {
-                if !seen.contains(t.id) {
-                    seen.insert(t.id)
-                    streamTracks.append(t)
-                }
+            var tracks = batch.tracks
+            if let seed {
+                tracks = [seed] + tracks.filter { $0.id != seed.id }
+                guard tracks.count > 1 else { throw APIError.invalidResponse }
             }
-            
-            if streamTracks.isEmpty {
-                throw APIError.invalidResponse
+            guard !tracks.isEmpty else { throw APIError.invalidResponse }
+
+            waveGeneration += 1
+            isWaveActive = true
+            waveSeed = seed
+            waveBatchId = batch.batchId
+            waveRadioSessionId = batch.radioSessionId
+            wavePlayedIds = []
+            lastWaveStartedTrackId = nil
+            isFetchingWaveBatch = false
+            waveAdvancePending = false
+            isShuffled = false
+            sendWaveFeedback("radioStarted")
+
+            if seed != nil, let playing = currentTrack, isPlaying {
+                // The playing track stays, the wave continues after it.
+                queue = [playing] + tracks.filter { $0.id != playing.id }
+                currentIndex = 0
+                noteWaveTrackStarted(playing)
+                updateNowPlaying()
+            } else {
+                queue = tracks
+                currentIndex = 0
+                trackChangeDirection = .none
+                load(track: tracks[0], autoplay: true)
             }
-            
-            await MainActor.run {
-                if self.currentTrack != nil && self.isPlaying {
-                    // Smooth transition: don't interrupt active playback
-                    let active = self.currentTrack!
-                    let filtered = streamTracks.filter { $0.id != active.id }
-                    self.queue = [active] + filtered
-                    self.currentIndex = 0
-                } else {
-                    self.queue = streamTracks
-                    self.currentIndex = 0
-                    load(track: streamTracks[0], autoplay: true)
-                }
-                self.isLoadingStream = false
-                
-                // Show confirmation alert
-                self.errorMessage = "Поток запущен: \(seed.title) — \(seed.artist)"
-                self.showError = true
+            if let seed {
+                NoticeCenter.shared.show("Волна по треку «\(seed.title)»")
             }
         } catch {
-            await MainActor.run {
-                self.isLoadingStream = false
-                self.errorMessage = "Не удалось запустить поток: \(error.localizedDescription)"
-                self.showError = true
+            NoticeCenter.shared.show(
+                seed == nil ? "Не удалось запустить Мою волну" : "Не удалось запустить волну по этому треку",
+                isError: true
+            )
+        }
+    }
+
+    /// Leaves the wave, e.g. when another list starts playing.
+    func endWave() {
+        guard isWaveActive else { return }
+        isWaveActive = false
+        waveSeed = nil
+        waveGeneration += 1
+        isFetchingWaveBatch = false
+        waveAdvancePending = false
+    }
+
+    private func noteWaveTrackStarted(_ track: Track) {
+        guard isWaveActive, lastWaveStartedTrackId != track.id else { return }
+        lastWaveStartedTrackId = track.id
+        if !wavePlayedIds.contains(track.id) { wavePlayedIds.append(track.id) }
+        sendWaveFeedback("trackStarted", trackId: track.id)
+        extendWave()
+    }
+
+    /// Fetches the next batch once five tracks or fewer are left, or right away
+    /// when playback reached the end of the queue (`force`).
+    private func extendWave(force: Bool = false) {
+        guard isWaveActive, !isFetchingWaveBatch else { return }
+        guard force || queue.count - currentIndex <= 5 else { return }
+        isFetchingWaveBatch = true
+        let generation = waveGeneration
+        Task {
+            let batch = try? await api.waveBatch(
+                seed: waveSeed,
+                settings: waveSettings,
+                batchId: waveBatchId,
+                radioSessionId: waveRadioSessionId,
+                playedIds: wavePlayedIds
+            )
+            guard generation == waveGeneration else { return }
+            isFetchingWaveBatch = false
+            if let batch {
+                let known = Set(queue.map(\.id))
+                queue.append(contentsOf: batch.tracks.filter { !known.contains($0.id) })
+                waveBatchId = batch.batchId ?? waveBatchId
+                waveRadioSessionId = batch.radioSessionId ?? waveRadioSessionId
+                updateNowPlaying()
+            }
+            guard waveAdvancePending else { return }
+            waveAdvancePending = false
+            if currentIndex + 1 < queue.count {
+                withAnimation(.spring(response: 0.52, dampingFraction: 0.85)) {
+                    trackChangeDirection = .forward
+                    currentIndex += 1
+                    load(track: queue[currentIndex], autoplay: true, isAutomatic: true)
+                }
+            } else {
+                player.pause()
+                isPlaying = false
+                NoticeCenter.shared.show("Не удалось загрузить продолжение волны", isError: true)
             }
         }
+    }
+
+    private func sendWaveFeedback(_ type: String, trackId: String? = nil, played: Double? = nil) {
+        guard isWaveActive else { return }
+        let feedback = WaveFeedback(
+            type: type,
+            trackId: trackId,
+            totalPlayedSeconds: played.map { max(0, $0.rounded()) },
+            batchId: waveBatchId,
+            radioSessionId: waveRadioSessionId,
+            station: WaveFeedback.station(for: waveSeed)
+        )
+        let api = self.api
+        Task { await api.waveFeedback(feedback) }
     }
 
     func togglePlay() {
@@ -189,10 +294,19 @@ final class AudioPlayer {
 
     func next(isAutomatic: Bool = false) {
         guard !queue.isEmpty else { return }
+        if isWaveActive, let current = currentTrack {
+            sendWaveFeedback(isAutomatic ? "trackFinished" : "skip", trackId: current.id, played: progress)
+        }
         let nextIndex: Int
-        if isShuffled {
+        if isShuffled && !isWaveActive {
             nextIndex = Int.random(in: 0..<queue.count)
         } else if currentIndex + 1 >= queue.count {
+            if isWaveActive {
+                // The wave never ends: wait for the next batch, then go on.
+                waveAdvancePending = true
+                extendWave(force: true)
+                return
+            }
             guard repeatMode == .all else {
                 // End of queue, no repeat — stop playback gracefully.
                 player.pause()
@@ -272,6 +386,9 @@ final class AudioPlayer {
     func toggleLike() {
         guard let track = currentTrack else { return }
         library.toggleLike(track)
+        if isWaveActive {
+            sendWaveFeedback(library.isLiked(track) ? "like" : "unlike", trackId: track.id)
+        }
         updateNowPlaying()
     }
 
@@ -290,6 +407,7 @@ final class AudioPlayer {
     }
 
     func syncPlay(track: Track, autoplay: Bool) {
+        endWave()
         self.queue = [track]
         self.currentIndex = 0
         self.trackChangeDirection = .none
@@ -297,6 +415,7 @@ final class AudioPlayer {
     }
 
     func syncStop() {
+        endWave()
         player.pause()
         isPlaying = false
         currentTrack = nil
@@ -324,6 +443,9 @@ final class AudioPlayer {
         isBuffering = true
         lyrics = nil
         hasTriggeredAutoNext = false
+        if isWaveActive && !isRetry {
+            noteWaveTrackStarted(track)
+        }
 
         // Check if track is downloaded locally
         let trackURL: URL?
@@ -343,7 +465,7 @@ final class AudioPlayer {
         
         guard let url = trackURL else {
             print("[AudioPlayer] ⚠️ streamURL returned nil for track: \(track.id)")
-            self.errorMessage = "Не удалось получить URL для трека \(track.title)."
+            self.errorMessage = "Не удалось получить ссылку на «\(track.title)»"
             self.showError = true
             self.isBuffering = false
             return
@@ -462,14 +584,12 @@ final class AudioPlayer {
                 case .failed:
                     let msg = item.error?.localizedDescription ?? "Неизвестная ошибка"
                     print("[AudioPlayer] ❌ Failed to load: \(msg)")
-                    self.errorMessage = "Ошибка воспроизведения: \(msg)"
-                    self.showError = true
                     self.isBuffering = false
                     
                     // Rotate backend host and retry playback if retry count not exceeded
                     if self.trackLoadRetryCount < APIConfig.hosts.count {
                         self.trackLoadRetryCount += 1
-                        print("[AudioPlayer] Rotating host and retrying playback (attempt \(self.trackLoadRetryCount) of \(APIConfig.hosts.count))...")
+                        print("[AudioPlayer] Retrying playback (attempt \(self.trackLoadRetryCount) of \(APIConfig.hosts.count))...")
                         self.api.rotateHost()
                         if let track = self.currentTrack {
                             self.load(track: track, autoplay: self.isPlaying, isRetry: true)
@@ -479,8 +599,8 @@ final class AudioPlayer {
                     } else {
                         // Reset count and skip to next track
                         self.trackLoadRetryCount = 0
-                        self.errorMessage = "Не удалось воспроизвести трек ни на одном из доступных серверов."
-                        self.showError = true
+                        let title = self.currentTrack?.title ?? "трек"
+                        NoticeCenter.shared.show("Не удалось включить «\(title)», играет следующий", isError: true)
                         self.next()
                     }
                 default:

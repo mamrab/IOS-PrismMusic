@@ -3,13 +3,13 @@
 //  PrismMusic
 //
 //  Full-screen player. Same composition as the web `FullScreenPlayer`:
-//   - top bar (close + "Сейчас играет" label)
-//   - animated cover in the centre
-//   - track info (source / title / artist) with smooth crossfade on track change
-//   - progress slider + time labels
-//   - playback controls (shuffle / prev / play-pause / next / repeat)
-//   - secondary actions (like, lyrics, queue, volume, share, more)
-//   - lyrics panel that slides out from behind the cover when lyrics enabled
+//   - top bar (close + "Сейчас играет" label + "…" menu)
+//   - cover in the centre (swipe sideways to skip, down to close)
+//   - track info (source / title / artist) with a crossfade on track change
+//   - thin progress bar + time labels, like the web player
+//   - white playback glyphs (shuffle / prev / play-pause / next / repeat)
+//   - quiet icon buttons (like, lyrics, queue, comments, sleep timer, share)
+//   - lyrics, queue and comments panels in place of the cover
 //
 //  Track change animations:
 //   - Cover slides left/right based on direction (forward → left, backward → right)
@@ -53,7 +53,7 @@ struct NowPlayingView: View {
 
     private func shareTrack() {
         guard let track = app.audio.currentTrack else { return }
-        let shareText = "Послушай \(track.title) — \(track.artist) в PrismMusic"
+        let shareText = "\(track.title) — \(track.artist)"
         
         let activityVC = UIActivityViewController(activityItems: [shareText], applicationActivities: nil)
         
@@ -147,23 +147,19 @@ struct NowPlayingView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 } else if panel == .lyrics {
                     HStack(spacing: 8) {
-                        AsyncImage(url: app.audio.currentTrack?.artworkURL) { phase in
-                            if let image = phase.image {
-                                image.resizable().scaledToFill()
-                            } else {
-                                Color.white.opacity(0.1)
-                            }
-                        }
-                        .frame(width: 28, height: 28)
-                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        
+                        CoverThumb(
+                            url: app.audio.currentTrack?.artworkURL,
+                            size: 28,
+                            cornerRadius: Theme.Layout.cornerSmall
+                        )
+
                         VStack(alignment: .leading, spacing: 1) {
                             Text(app.audio.currentTrack?.title ?? "—")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Theme.Palette.textPrimary)
                                 .lineLimit(1)
                             Text(app.audio.currentTrack?.artist ?? "")
-                                .font(.system(size: 9))
+                                .font(.system(size: 11))
                                 .foregroundStyle(Theme.Palette.textSecondary)
                                 .lineLimit(1)
                         }
@@ -324,19 +320,20 @@ struct NowPlayingView: View {
                 isPresented = false
             } label: {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(Theme.Palette.textPrimary)
                     .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(GlassCircleButtonStyle())
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("Свернуть")
 
             Spacer()
 
             VStack(spacing: 2) {
                 Text("Сейчас играет")
-                    .font(.system(size: 11, weight: .semibold))
-                    .tracking(1.6)
-                    .foregroundStyle(Theme.Palette.textTertiary)
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.textSecondary)
                 Text(app.audio.currentTrack?.album ?? app.audio.currentTrack?.title ?? "—")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Theme.Palette.textPrimary)
@@ -356,7 +353,7 @@ struct NowPlayingView: View {
                             await app.audio.startStream(seed: track, client: app.api, userId: app.settings.userId)
                         }
                     } label: {
-                        Label("Запустить поток", systemImage: "sparkles")
+                        Label("Моя волна по треку", systemImage: "waveform")
                     }
                     
                     Divider()
@@ -377,7 +374,7 @@ struct NowPlayingView: View {
                                 await app.findAndReplace(track: track, targetSource: .yandex)
                             }
                         } label: {
-                            Label("Найти в Яндекс.Музыке", systemImage: "magnifyingglass")
+                            Label("Найти в Яндекс Музыке", systemImage: "magnifyingglass")
                         }
                     } else if track.source == .soundcloud {
                         Button {
@@ -392,7 +389,7 @@ struct NowPlayingView: View {
                                 await app.findAndReplace(track: track, targetSource: .yandex)
                             }
                         } label: {
-                            Label("Найти в Яндекс.Музыке", systemImage: "magnifyingglass")
+                            Label("Найти в Яндекс Музыке", systemImage: "magnifyingglass")
                         }
                     }
                 }
@@ -403,19 +400,21 @@ struct NowPlayingView: View {
                         app.audio.toggleLike()
                     } label: {
                         Label(
-                            liked ? "Удалить из любимых" : "В любимые",
-                            systemImage: liked ? "heart.fill" : "heart"
+                            liked ? "Убрать из любимого" : "В любимое",
+                            systemImage: liked ? "heart.slash" : "heart"
                         )
                     }
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(Theme.Palette.textPrimary)
                     .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+                    .contentShape(Rectangle())
             }
             .menuStyle(.button)
-            .buttonStyle(GlassCircleButtonStyle())
+            .buttonStyle(.plain)
+            .accessibilityLabel("Действия с треком")
         }
         .padding(.horizontal, Theme.Layout.screenInset)
         .contentShape(Rectangle())
@@ -435,13 +434,13 @@ struct NowPlayingView: View {
         VStack(spacing: 4) {
             if let source = app.audio.currentTrack?.source {
                 Text(source.label)
-                    .font(.system(size: 10, weight: .semibold))
-                    .tracking(2)
+                    .font(Theme.Typography.caption)
                     .foregroundStyle(Theme.Palette.textTertiary)
-                    .padding(.bottom, 4)
+                    .padding(.bottom, 2)
             }
-            Text(app.audio.currentTrack?.title ?? "Ничего не выбрано")
-                .font(.system(size: 22, weight: .bold))
+            Text(app.audio.currentTrack?.title ?? "Ничего не играет")
+                .font(.system(size: 22, weight: .semibold))
+                .tracking(-0.3)
                 .foregroundStyle(Theme.Palette.textPrimary)
                 .lineLimit(1)
 
@@ -455,8 +454,8 @@ struct NowPlayingView: View {
                 )
                 isPresented = false
             } label: {
-                Text(app.audio.currentTrack?.artist ?? "Выбери трек из библиотеки")
-                    .font(Theme.Typography.secondary)
+                Text(app.audio.currentTrack?.artist ?? "Выберите трек")
+                    .font(.system(size: 16))
                     .foregroundStyle(Theme.Palette.textSecondary)
                     .lineLimit(1)
                     .underline(color: .clear) // Reserve space, subtle tap
@@ -472,7 +471,7 @@ struct NowPlayingView: View {
     // MARK: - Progress
 
     private var progress: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             ProgressSlider(
                 value: app.audio.progress,
                 duration: app.audio.duration,
@@ -486,26 +485,26 @@ struct NowPlayingView: View {
                 Spacer()
                 Text(formatTime(app.audio.duration))
             }
-            .font(.system(size: 11, weight: .medium, design: .rounded))
-            .foregroundStyle(Theme.Palette.textTertiary)
-            .monospacedDigit()
+            .font(.system(size: 11, weight: .medium).monospacedDigit())
+            .foregroundStyle(Theme.Palette.textSecondary)
         }
     }
 
     // MARK: - Playback controls
 
     private var playbackControls: some View {
-        HStack(spacing: 28) {
-            iconButton(
+        HStack(spacing: 22) {
+            toggleButton(
                 "shuffle",
-                tinted: app.audio.isShuffled,
+                isOn: app.audio.isShuffled,
+                label: "Перемешать",
                 action: {
                     app.audio.toggleShuffle()
                     HapticFeedback.impact(.light)
                 }
             )
 
-            iconButton("backward.fill", size: 28, action: {
+            iconButton("backward.fill", size: 26, label: "Предыдущий трек", action: {
                 app.audio.previous()
                 HapticFeedback.impact(.medium)
             })
@@ -516,28 +515,25 @@ struct NowPlayingView: View {
                 HapticFeedback.impact(.medium)
             }) {
                 Image(systemName: app.audio.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 28, weight: .bold))
-                    .frame(width: 76, height: 76)
-                    .foregroundStyle(.black)
-                    .background(
-                        Circle()
-                            .fill(.white)
-                            .shadow(color: .white.opacity(0.25), radius: 22)
-                    )
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(Theme.Palette.background)
+                    .frame(width: 68, height: 68)
+                    .background(Circle().fill(Theme.Palette.textPrimary))
                     .contentShape(Circle())
+                    .contentTransition(.symbolEffect(.replace))
             }
-            .buttonStyle(.plain)
-            .scaleEffect(app.audio.isPlaying ? 1 : 0.94)
-            .animation(Theme.Motion.snap, value: app.audio.isPlaying)
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel(app.audio.isPlaying ? "Пауза" : "Играть")
 
-            iconButton("forward.fill", size: 28, action: {
+            iconButton("forward.fill", size: 26, label: "Следующий трек", action: {
                 app.audio.next()
                 HapticFeedback.impact(.medium)
             })
 
-            iconButton(
+            toggleButton(
                 repeatIcon,
-                tinted: app.audio.repeatMode != .off,
+                isOn: app.audio.repeatMode != .off,
+                label: "Повтор",
                 action: {
                     app.audio.toggleRepeat()
                     HapticFeedback.impact(.light)
@@ -553,27 +549,51 @@ struct NowPlayingView: View {
         }
     }
 
-    private func iconButton(_ symbol: String, size: CGFloat = 22, tinted: Bool = false, action: @escaping () -> Void) -> some View {
+    /// White glyph without a background (previous / next).
+    private func iconButton(_ symbol: String, size: CGFloat = 22, label: String, action: @escaping () -> Void) -> some View {
         Button(action: {
             resetIdleTimer()
             action()
         }) {
             Image(systemName: symbol)
-                .font(.system(size: size, weight: .semibold))
+                .font(.system(size: size, weight: .regular))
+                .foregroundStyle(Theme.Palette.textPrimary)
                 .frame(width: 50, height: 50)
                 .contentShape(Rectangle())
-                .foregroundStyle(tinted ? Color.white : Theme.Palette.textSecondary)
         }
-        .buttonStyle(.plain)
-        .contentTransition(.symbolEffect(.replace))
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel(label)
+    }
+
+    /// Shuffle and repeat: white glyph, a dot under it while it is on, as on the web.
+    private func toggleButton(_ symbol: String, isOn: Bool, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: {
+            resetIdleTimer()
+            action()
+        }) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .regular))
+                .foregroundStyle(Theme.Palette.textPrimary.opacity(isOn ? 1 : 0.6))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 44, height: 50)
+                .overlay(alignment: .bottom) {
+                    Circle()
+                        .fill(Theme.Palette.textPrimary)
+                        .frame(width: 4, height: 4)
+                        .opacity(isOn ? 1 : 0)
+                        .padding(.bottom, 6)
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     // MARK: - Secondary actions
 
     private var actionRow: some View {
-        HStack {
-            Spacer()
-
+        HStack(spacing: 0) {
             // Like
             let liked = app.audio.currentTrack.map(app.library.isLiked) ?? false
             Button(action: {
@@ -581,17 +601,14 @@ struct NowPlayingView: View {
                 app.audio.toggleLike()
                 HapticFeedback.impact(.light)
             }) {
-                Image(systemName: liked ? "heart.fill" : "heart")
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-                    .foregroundStyle(liked ? Color.white : Theme.Palette.textSecondary)
+                actionGlyph(liked ? "heart.fill" : "heart", tint: liked ? Theme.Palette.liked : nil)
+                    .contentTransition(.symbolEffect(.replace))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel(liked ? "Убрать из любимого" : "В любимое")
+            .frame(maxWidth: .infinity)
 
-            Spacer()
-
-            // Lyrics (music.mic like website)
+            // Lyrics
             let hasLyrics = app.audio.lyrics != nil
             Button(action: {
                 resetIdleTimer()
@@ -603,17 +620,13 @@ struct NowPlayingView: View {
                     togglePanel(.lyrics)
                 }
             }) {
-                Image(systemName: "music.mic")
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-                    .foregroundStyle(panel == .lyrics ? Color.white : Theme.Palette.textSecondary)
-                    .opacity(hasLyrics ? 1.0 : 0.3)
+                actionGlyph("music.mic", active: panel == .lyrics)
+                    .opacity(hasLyrics ? 1.0 : 0.35)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
             .disabled(!hasLyrics)
-
-            Spacer()
+            .accessibilityLabel("Текст песни")
+            .frame(maxWidth: .infinity)
 
             // Queue
             Button(action: {
@@ -623,15 +636,11 @@ struct NowPlayingView: View {
                 }
                 togglePanel(.queue)
             }) {
-                Image(systemName: "list.bullet")
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-                    .foregroundStyle(panel == .queue ? Color.white : Theme.Palette.textSecondary)
+                actionGlyph("list.bullet", active: panel == .queue)
             }
-            .buttonStyle(.plain)
-
-            Spacer()
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("Очередь")
+            .frame(maxWidth: .infinity)
 
             // Comments
             Button(action: {
@@ -641,20 +650,18 @@ struct NowPlayingView: View {
                 }
                 togglePanel(.comments)
             }) {
-                Image(systemName: "bubble.left")
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-                    .foregroundStyle(panel == .comments ? Color.white : Theme.Palette.textSecondary)
+                actionGlyph("bubble.left", active: panel == .comments)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("Комментарии")
+            .frame(maxWidth: .infinity)
 
-            Spacer()
-
-            // Sleep Timer Menu
+            // Sleep timer
             Menu {
-                Button("Выключить") {
-                    setSleepTimer(nil)
+                if sleepMinutes != nil {
+                    Button("Выключить таймер") {
+                        setSleepTimer(nil)
+                    }
                 }
                 ForEach([15, 30, 45, 60], id: \.self) { minutes in
                     Button("\(minutes) мин") {
@@ -662,42 +669,47 @@ struct NowPlayingView: View {
                     }
                 }
             } label: {
-                Image(systemName: sleepMinutes != nil ? "moon.zzz.fill" : "moon.zzz")
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-                    .foregroundStyle(sleepMinutes != nil ? Color.white : Theme.Palette.textSecondary)
+                actionGlyph(sleepMinutes != nil ? "moon.zzz.fill" : "moon.zzz", active: sleepMinutes != nil)
                     .overlay(alignment: .topTrailing) {
                         if let sleepMinutes {
                             Text("\(sleepMinutes)")
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(.black)
+                                .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(Theme.Palette.background)
                                 .padding(.horizontal, 4)
-                                .padding(.vertical, 2)
-                                .background(Capsule().fill(.white))
-                                .offset(x: 4, y: -4)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(Theme.Palette.textPrimary))
+                                .offset(x: 2, y: 2)
                         }
                     }
             }
             .menuStyle(.button)
-
-            Spacer()
+            .buttonStyle(.plain)
+            .accessibilityLabel("Таймер сна")
+            .frame(maxWidth: .infinity)
 
             // Share
             Button(action: {
                 resetIdleTimer()
                 shareTrack()
             }) {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-                    .foregroundStyle(Theme.Palette.textSecondary)
+                actionGlyph("square.and.arrow.up")
             }
-            .buttonStyle(.plain)
-
-            Spacer()
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("Поделиться")
+            .frame(maxWidth: .infinity)
         }
+    }
+
+    /// Quiet icon button: grey glyph, white with a faint pill when its panel is open.
+    private func actionGlyph(_ symbol: String, active: Bool = false, tint: Color? = nil) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 18, weight: .regular))
+            .foregroundStyle(tint ?? (active ? Theme.Palette.textPrimary : Theme.Palette.textSecondary))
+            .frame(width: 44, height: 44)
+            .background(
+                Circle().fill(active ? Theme.Palette.surfaceElevated : Color.clear)
+            )
+            .contentShape(Rectangle())
     }
 
     private func togglePanel(_ target: Panel) {
@@ -723,14 +735,14 @@ private struct Backdrop: View {
             Theme.Palette.background
 
             if let url = app.audio.currentTrack?.artworkURL {
-                AsyncImage(url: url) { phase in
+                CachedAsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image
                             .resizable()
                             .scaledToFill()
                             .blur(radius: 80, opaque: true)
-                            .saturation(1.4)
-                            .opacity(0.7)
+                            .saturation(1.2)
+                            .opacity(0.6)
                             .scaleEffect(1.4)
                     }
                 }
@@ -742,7 +754,7 @@ private struct Backdrop: View {
             }
 
             LinearGradient(
-                colors: [.black.opacity(0.45), .black.opacity(0.85)],
+                colors: [.black.opacity(0.4), .black.opacity(0.85)],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -762,7 +774,7 @@ struct GlassCircleButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: - Custom progress slider with rounded thumb
+// MARK: - Thin progress bar, thickens while dragged
 
 private struct ProgressSlider: View {
     let value: Double
@@ -778,15 +790,17 @@ private struct ProgressSlider: View {
                 guard duration > 0 else { return 0 }
                 return max(0, min(1, v / duration))
             }()
+            let barHeight: CGFloat = dragValue == nil ? 3 : 5
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.white.opacity(0.18))
-                    .frame(height: 4)
+                    .fill(Color.white.opacity(0.2))
+                    .frame(height: barHeight)
 
                 Capsule()
-                    .fill(Color.white)
-                    .frame(width: max(0, proxy.size.width * frac), height: 4)
+                    .fill(Theme.Palette.textPrimary)
+                    .frame(width: max(0, proxy.size.width * frac), height: barHeight)
             }
+            .animation(.easeOut(duration: 0.15), value: barHeight)
             .frame(maxHeight: .infinity, alignment: .center)
             .contentShape(Rectangle())
             .gesture(
@@ -814,9 +828,9 @@ private struct QueueView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Далее")
-                .font(.system(size: 20, weight: .bold))
+                .font(Theme.Typography.title)
                 .foregroundStyle(Theme.Palette.textPrimary)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, Theme.Layout.screenInset)
                 .padding(.top, 16)
 
             let upNextTracks = Array(app.audio.queue.suffix(from: min(app.audio.queue.count, app.audio.currentIndex + 1)))
@@ -824,9 +838,7 @@ private struct QueueView: View {
             if upNextTracks.isEmpty {
                 VStack {
                     Spacer()
-                    Text("Очередь пуста")
-                        .font(.system(size: 15))
-                        .foregroundStyle(Theme.Palette.textSecondary)
+                    EmptyStateView(systemImage: "list.bullet", title: "Очередь пуста")
                     Spacer()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

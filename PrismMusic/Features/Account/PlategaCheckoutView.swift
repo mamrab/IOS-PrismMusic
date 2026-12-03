@@ -2,8 +2,10 @@
 //  PlategaCheckoutView.swift
 //  PrismMusic
 //
-//  Premium Checkout sheet implementing the Platega.io secure payment gateway simulation.
-//  Provides interactive tab-switching for Credit Card, SBP (QR), and Crypto (TRC-20) payments.
+//  Prism Plus sheet. Payment is not connected yet: the card, SBP and crypto
+//  forms are placeholders, nothing is charged and the card data never leaves
+//  the device. The button calls `/api/user/subscribe`, which turns on
+//  Prism Plus for 30 days. The copy says so.
 //
 
 import SwiftUI
@@ -35,100 +37,66 @@ struct PlategaCheckoutView: View {
 
     var body: some View {
         ZStack {
-            // Immersive background mimicking dark mode / glass overlay
-            Color(red: 0.05, green: 0.05, blue: 0.06)
+            Theme.Palette.background
                 .ignoresSafeArea()
 
-            VStack(spacing: 24) {
-                // Secure Light effects (mocking CSS glow gradients)
-                ZStack {
-                    Circle()
-                        .fill(Color.emerald.opacity(0.12))
-                        .frame(width: 250, height: 250)
-                        .blur(radius: 50)
-                        .offset(x: -120, y: -100)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    headerView
 
-                    Circle()
-                        .fill(Color.purple.opacity(0.08))
-                        .frame(width: 200, height: 200)
-                        .blur(radius: 50)
-                        .offset(x: 120, y: 180)
+                    // Steps content switcher
+                    switch paymentStep {
+                    case .form:
+                        formStepView
+                    case .processing:
+                        processingStepView
+                    case .success:
+                        successStepView
+                    case .error(let errorMsg):
+                        errorStepView(errorMsg: errorMsg)
+                    }
                 }
-                .allowsHitTesting(false)
-
-                // Header
-                headerView
-
-                Divider()
-                    .background(Color.white.opacity(0.1))
-
-                // Steps content switcher
-                switch paymentStep {
-                case .form:
-                    formStepView
-                case .processing:
-                    processingStepView
-                case .success:
-                    successStepView
-                case .error(let errorMsg):
-                    errorStepView(errorMsg: errorMsg)
-                }
-
-                Spacer()
+                .padding(.horizontal, Theme.Layout.screenInset)
+                .padding(.top, 24)
+                .padding(.bottom, 32)
             }
-            .padding(.horizontal, Theme.Layout.screenInset)
-            .padding(.top, 24)
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
         }
     }
 
     // MARK: - Header
     private var headerView: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("БЕЗОПАСНАЯ ОПЛАТА")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color.emerald)
-                    .tracking(1.5)
-                
-                HStack(spacing: 4) {
-                    Text("platega")
-                        .font(.system(size: 24, weight: .black))
-                        .foregroundStyle(.white)
-                    Text(".io")
-                        .font(.system(size: 24, weight: .black))
-                        .foregroundStyle(Color.emerald)
-                }
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Prism Plus")
+                    .font(Theme.Typography.largeTitle)
+                    .tracking(-0.4)
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                Text("Подписка на 30 дней")
+                    .font(Theme.Typography.secondary)
+                    .foregroundStyle(Theme.Palette.textSecondary)
             }
 
             Spacer()
 
-            VStack(alignment: .trailing, spacing: 4) {
-                Text("Сумма к оплате")
-                    .font(.system(size: 10))
-                    .foregroundStyle(Theme.Palette.textSecondary)
-                Text("999 ₽")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(.white)
-            }
+            Text("999 ₽")
+                .font(Theme.Typography.title)
+                .foregroundStyle(Theme.Palette.textPrimary)
         }
     }
 
     // MARK: - Form View (Primary UI)
     private var formStepView: some View {
-        VStack(spacing: 20) {
+        VStack(alignment: .leading, spacing: 20) {
+            testModeNotice
+
             // Payment Method Tabs
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 methodTabButton(title: "Карта", icon: "creditcard", method: .card)
                 methodTabButton(title: "СБП", icon: "qrcode", method: .sbp)
-                methodTabButton(title: "Crypto", icon: "bitcoinsign.circle", method: .crypto)
+                methodTabButton(title: "Крипта", icon: "bitcoinsign.circle", method: .crypto)
             }
-            .padding(4)
-            .background(Color.white.opacity(0.04))
-            .cornerRadius(12)
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(Color.white.opacity(0.06), lineWidth: 0.5)
-            )
 
             // Dynamic Inputs depending on Method
             switch paymentMethod {
@@ -142,51 +110,80 @@ struct PlategaCheckoutView: View {
         }
     }
 
+    /// Payment is not wired to a gateway; say it plainly before any input.
+    private var testModeNotice: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 15))
+                .foregroundStyle(Theme.Palette.textSecondary)
+            Text("Оплата пока не подключена: деньги не списываются, данные карты никуда не отправляются. Кнопка внизу просто включает Prism Plus.")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(Theme.Layout.cardInset)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .prismGlass(cornerRadius: Theme.Layout.cornerMedium)
+    }
+
     // MARK: - Tab Button Helper
     private func methodTabButton(title: String, icon: String, method: PaymentMethod) -> some View {
-        Button {
-            withAnimation(.spring(duration: 0.25)) {
+        let active = paymentMethod == method
+        return Button {
+            withAnimation(Theme.Motion.standard) {
                 paymentMethod = method
             }
         } label: {
-            VStack(spacing: 6) {
+            HStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 16))
+                    .font(.system(size: 13))
                 Text(title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 14, weight: .medium))
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .foregroundStyle(paymentMethod == method ? .white : Theme.Palette.textSecondary)
+            .frame(height: 36)
+            .foregroundStyle(active ? Theme.Palette.background : Theme.Palette.textSecondary)
             .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(paymentMethod == method ? Color.white.opacity(0.08) : Color.clear)
+                Capsule().fill(active ? Theme.Palette.textPrimary : Theme.Palette.surface)
             )
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    // MARK: - Shared pieces
+
+    private func fieldLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 13))
+            .foregroundStyle(Theme.Palette.textSecondary)
+    }
+
+    private func primaryButton(_ title: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.Palette.background)
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+                .background(Capsule().fill(Theme.Palette.textPrimary))
+                .opacity(enabled ? 1 : 0.5)
+        }
+        .buttonStyle(PressableStyle())
+        .disabled(!enabled)
     }
 
     // MARK: - Card Inputs
     private var cardFormInputs: some View {
-        VStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 16) {
             // Card Number
             VStack(alignment: .leading, spacing: 6) {
-                Text("Номер карты")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.Palette.textSecondary)
-                
+                fieldLabel("Номер карты")
+
                 TextField("0000 0000 0000 0000", text: $cardNumber)
                     .keyboardType(.numberPad)
-                    .font(.system(size: 16, design: .monospaced))
-                    .padding(12)
-                    .background(Color.white.opacity(0.03))
-                    .cornerRadius(10)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                    )
-                    .foregroundStyle(.white)
-                    .tint(Color.emerald)
+                    .font(.system(size: 16).monospacedDigit())
+                    .checkoutFieldStyle()
                     .onChange(of: cardNumber) { _, newValue in
                         let clean = newValue.replacingOccurrences(of: " ", with: "")
                             .filter { $0.isNumber }
@@ -203,26 +200,15 @@ struct PlategaCheckoutView: View {
             }
 
             // Expiry & CVC Row
-            HStack(spacing: 16) {
+            HStack(spacing: 12) {
                 // Expiry
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Срок действия")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.Palette.textSecondary)
-                    
+                    fieldLabel("Срок действия")
+
                     TextField("ММ/ГГ", text: $cardExpiry)
                         .keyboardType(.numberPad)
-                        .multilineTextAlignment(.center)
-                        .font(.system(size: 16, design: .monospaced))
-                        .padding(12)
-                        .background(Color.white.opacity(0.03))
-                        .cornerRadius(10)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                        )
-                        .foregroundStyle(.white)
-                        .tint(.emerald)
+                        .font(.system(size: 16).monospacedDigit())
+                        .checkoutFieldStyle()
                         .onChange(of: cardExpiry) { _, newValue in
                             let clean = newValue.replacingOccurrences(of: "/", with: "")
                                 .filter { $0.isNumber }
@@ -237,23 +223,12 @@ struct PlategaCheckoutView: View {
 
                 // CVC
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("CVC / CVV")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.Palette.textSecondary)
-                    
+                    fieldLabel("CVC")
+
                     SecureField("•••", text: $cardCvc)
                         .keyboardType(.numberPad)
-                        .multilineTextAlignment(.center)
-                        .font(.system(size: 16, design: .monospaced))
-                        .padding(12)
-                        .background(Color.white.opacity(0.03))
-                        .cornerRadius(10)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                        )
-                        .foregroundStyle(.white)
-                        .tint(.emerald)
+                        .font(.system(size: 16).monospacedDigit())
+                        .checkoutFieldStyle()
                         .onChange(of: cardCvc) { _, newValue in
                             let clean = newValue.filter { $0.isNumber }
                             cardCvc = String(clean.prefix(3))
@@ -263,23 +238,13 @@ struct PlategaCheckoutView: View {
 
             // Owner Name
             VStack(alignment: .leading, spacing: 6) {
-                Text("Имя владельца карты (Латиница)")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.Palette.textSecondary)
-                
+                fieldLabel("Имя владельца латиницей")
+
                 TextField("IVAN IVANOV", text: $cardName)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.characters)
-                    .font(.system(size: 16, weight: .medium))
-                    .padding(12)
-                    .background(Color.white.opacity(0.03))
-                    .cornerRadius(10)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                    )
-                    .foregroundStyle(.white)
-                    .tint(.emerald)
+                    .font(.system(size: 16))
+                    .checkoutFieldStyle()
                     .onChange(of: cardName) { _, newValue in
                         let filtered = newValue.filter { char in
                             char.isLetter || char == " "
@@ -288,21 +253,10 @@ struct PlategaCheckoutView: View {
                     }
             }
 
-            // Pay Button
-            Button {
+            primaryButton("Включить Prism Plus", enabled: isCardValid && !isSubscribing) {
                 executeSubscriptionPayment()
-            } label: {
-                Text("Оплатить через Platega")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Color.black)
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(isCardValid ? Color.emerald : Color.emerald.opacity(0.4))
-                    .cornerRadius(12)
             }
-            .buttonStyle(.plain)
-            .disabled(!isCardValid || isSubscribing)
-            .padding(.top, 8)
+            .padding(.top, 4)
         }
     }
 
@@ -315,15 +269,13 @@ struct PlategaCheckoutView: View {
 
     // MARK: - SBP Inputs
     private var sbpFormInputs: some View {
-        VStack(spacing: 20) {
-            // Simulated QR Code
+        VStack(spacing: 16) {
+            // Placeholder QR code, not a real payment link
             ZStack {
-                RoundedRectangle(cornerRadius: 16)
+                RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous)
                     .fill(Color.white)
                     .frame(width: 160, height: 160)
-                    .shadow(color: .black.opacity(0.2), radius: 10)
 
-                // Simulated grid matrix representing QR
                 VStack(spacing: 4) {
                     ForEach(0..<12, id: \.self) { row in
                         HStack(spacing: 4) {
@@ -336,34 +288,19 @@ struct PlategaCheckoutView: View {
                     }
                 }
             }
-            .padding(.vertical, 8)
+            .opacity(0.35)
+            .frame(maxWidth: .infinity)
+            .accessibilityHidden(true)
 
-            VStack(spacing: 4) {
-                Text("Быстрый платеж по QR-коду СБП")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.white)
-                
-                Text("Откройте приложение вашего банка, выберите оплату по QR и отсканируйте код выше.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.Palette.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(2)
-                    .padding(.horizontal, 16)
-            }
+            Text("Оплата по СБП пока не подключена, QR-код показан для примера.")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.Palette.textSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
 
-            Button {
+            primaryButton("Включить Prism Plus", enabled: !isSubscribing) {
                 executeSubscriptionPayment()
-            } label: {
-                Text("Я оплатил")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Color.black)
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(Color.emerald)
-                    .cornerRadius(12)
             }
-            .buttonStyle(.plain)
-            .disabled(isSubscribing)
         }
     }
 
@@ -386,207 +323,113 @@ struct PlategaCheckoutView: View {
 
     // MARK: - Crypto Inputs
     private var cryptoFormInputs: some View {
-        VStack(spacing: 20) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Сумма к отправке")
-                            .font(.system(size: 10))
-                            .foregroundStyle(Theme.Palette.textSecondary)
-                        Text("10.5 USDT (TRC-20)")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.white)
-                    }
-                    Spacer()
-                    Text("Сеть TRC-20")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Color.emerald)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.emerald.opacity(0.12))
-                        .cornerRadius(20)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    fieldLabel("Сумма")
+                    Text("10,5 USDT")
+                        .font(Theme.Typography.body)
+                        .foregroundStyle(Theme.Palette.textPrimary)
                 }
-                .padding(12)
-                .background(Color.white.opacity(0.03))
-                .cornerRadius(12)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.white.opacity(0.06), lineWidth: 0.5)
-                )
+                Spacer()
+                Text("TRC-20")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(Capsule().fill(Theme.Palette.surface))
+            }
+            .padding(Theme.Layout.cardInset)
+            .prismGlass(cornerRadius: Theme.Layout.cornerMedium)
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Адрес кошелька получателя")
-                        .font(.system(size: 12))
+            VStack(alignment: .leading, spacing: 6) {
+                fieldLabel("Адрес кошелька")
+
+                HStack(spacing: 8) {
+                    Text("TYfV1cWp8H12Jks87sz6qN1")
+                        .font(.system(size: 13).monospaced())
                         .foregroundStyle(Theme.Palette.textSecondary)
-                    
-                    HStack(spacing: 8) {
-                        Text("TYfV1cWp8H12Jks87sz6qN1")
-                            .font(.system(size: 12, design: .monospaced))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .background(Color.white.opacity(0.03))
-                            .cornerRadius(10)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                            )
-                        
-                        Button {
-                            UIPasteboard.general.string = "TYfV1cWp8H12Jks87sz6qN1"
-                            withAnimation {
-                                walletCopied = true
-                            }
-                            Task {
-                                try? await Task.sleep(for: .seconds(2.0))
-                                withAnimation { walletCopied = false }
-                            }
-                        } label: {
-                            Text(walletCopied ? "Copied" : "Copy")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(walletCopied ? Color.emerald : .white)
-                                .padding(.horizontal, 14)
-                                .frame(height: 42)
-                                .background(Color.white.opacity(0.05))
-                                .cornerRadius(10)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
-                                )
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .checkoutFieldStyle()
+
+                    Button {
+                        UIPasteboard.general.string = "TYfV1cWp8H12Jks87sz6qN1"
+                        withAnimation {
+                            walletCopied = true
                         }
-                        .buttonStyle(.plain)
+                        Task {
+                            try? await Task.sleep(for: .seconds(2.0))
+                            withAnimation { walletCopied = false }
+                        }
+                    } label: {
+                        Image(systemName: walletCopied ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(Theme.Palette.textPrimary)
+                            .frame(width: 44, height: 44)
+                            .background(
+                                RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous)
+                                    .fill(Theme.Palette.surfaceElevated)
+                            )
                     }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel(walletCopied ? "Скопировано" : "Скопировать адрес")
                 }
             }
 
-            Text("После совершения перевода нажмите кнопку ниже для автоматического сканирования сети.")
-                .font(.system(size: 11))
+            Text("Адрес для примера, не отправляйте на него деньги. Переводы не проверяются.")
+                .font(.system(size: 13))
                 .foregroundStyle(Theme.Palette.textSecondary)
-                .multilineTextAlignment(.center)
-                .lineSpacing(2)
-                .padding(.horizontal, 12)
+                .fixedSize(horizontal: false, vertical: true)
 
-            Button {
+            primaryButton("Включить Prism Plus", enabled: !isSubscribing) {
                 executeSubscriptionPayment()
-            } label: {
-                Text("Проверить транзакцию")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Color.black)
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(Color.emerald)
-                    .cornerRadius(12)
             }
-            .buttonStyle(.plain)
-            .disabled(isSubscribing)
         }
     }
 
     // MARK: - Processing Step
     private var processingStepView: some View {
-        VStack(spacing: 24) {
-            ProgressView()
-                .tint(Color.emerald)
-                .controlSize(.large)
-                .padding(.top, 40)
-            
-            VStack(spacing: 8) {
-                Text("Авторизация платежа")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
-                Text("Проверяем статус транзакции через платежный шлюз Platega.io. Это займет несколько секунд...")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.Palette.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(4)
-                    .padding(.horizontal, 24)
-            }
-        }
-        .padding(.vertical, 20)
+        LoadingStateView(label: "Включаем Prism Plus…")
     }
 
     // MARK: - Success Step
     private var successStepView: some View {
-        VStack(spacing: 24) {
-            ZStack {
-                Circle()
-                    .fill(Color.emerald.opacity(0.12))
-                    .frame(width: 80, height: 80)
-                
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 48))
-                    .foregroundStyle(Color.emerald)
-            }
-            .padding(.top, 30)
-
-            VStack(spacing: 8) {
-                Text("Оплата успешно проведена!")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.white)
-                Text("Ваш аккаунт обновлен до статуса Premium. Все ограничения по кастомизации интерфейса сняты.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.Palette.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(4)
-                    .padding(.horizontal, 24)
-            }
-        }
-        .padding(.vertical, 20)
+        EmptyStateView(
+            systemImage: "checkmark.circle",
+            title: "Prism Plus включён",
+            message: "Подписка действует 30 дней. В настройках стал доступен фон из обложки."
+        )
     }
 
     // MARK: - Error Step
     private func errorStepView(errorMsg: String) -> some View {
-        VStack(spacing: 24) {
-            ZStack {
-                Circle()
-                    .fill(Color.red.opacity(0.12))
-                    .frame(width: 80, height: 80)
-                
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 40))
-                    .foregroundStyle(.red)
-            }
-            .padding(.top, 30)
-
-            VStack(spacing: 8) {
-                Text("Ошибка оплаты")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.white)
-                Text(errorMsg)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.Palette.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-            }
-
+        EmptyStateView(
+            systemImage: "exclamationmark.circle",
+            title: "Не удалось включить Prism Plus",
+            message: errorMsg
+        ) {
             Button {
                 withAnimation {
                     paymentStep = .form
                 }
             } label: {
-                Text("Попробовать снова")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
-                    .background(Color.white.opacity(0.08))
-                    .cornerRadius(10)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
-                    )
+                Text("Повторить")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                    .padding(.horizontal, 16)
+                    .frame(height: 36)
+                    .background(Capsule().fill(Theme.Palette.surfaceElevated))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
         }
-        .padding(.vertical, 20)
     }
 
     // MARK: - Subscription Logic
     private func executeSubscriptionPayment() {
         guard app.settings.isLoggedIn else {
-            paymentStep = .error("Для активации подписки необходимо войти в аккаунт.")
+            paymentStep = .error("Войдите в аккаунт, чтобы включить Prism Plus")
             return
         }
 
@@ -617,10 +460,31 @@ struct PlategaCheckoutView: View {
                 }
             } catch {
                 withAnimation {
-                    paymentStep = .error("Не удалось подтвердить транзакцию через Platega.io: \(error.localizedDescription)")
+                    paymentStep = .error(error.localizedDescription)
                 }
             }
             isSubscribing = false
         }
+    }
+}
+
+// MARK: - Field style
+
+private extension View {
+    /// Input surface of the checkout form: muted fill, hairline, corner 12.
+    func checkoutFieldStyle() -> some View {
+        self
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous)
+                    .fill(Theme.Palette.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Layout.cornerMedium, style: .continuous)
+                    .strokeBorder(Theme.Palette.border, lineWidth: 0.5)
+            )
+            .foregroundStyle(Theme.Palette.textPrimary)
+            .tint(Theme.Palette.textPrimary)
     }
 }

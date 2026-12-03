@@ -22,16 +22,15 @@ struct RootView: View {
 
             VStack(spacing: 0) {
                 if !app.networkMonitor.isConnected {
-                    HStack {
-                        Spacer()
+                    HStack(spacing: 6) {
                         Image(systemName: "wifi.slash")
-                        Text("Отсутствует подключение к интернету")
-                            .font(.system(size: 13, weight: .semibold))
-                        Spacer()
+                        Text("Нет интернета, играют только скачанные треки")
                     }
-                    .foregroundStyle(.white)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                    .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
-                    .background(Color.red.opacity(0.85))
+                    .background(Theme.Palette.muted)
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 
@@ -51,7 +50,10 @@ struct RootView: View {
                 }
             }
             .animation(Theme.Motion.apple, value: app.audio.currentTrack?.id)
+
+            NoticeOverlay()
         }
+        .preferredColorScheme(.dark)
         .fullScreenCover(isPresented: $nowPlayingPresented) {
             NowPlayingView(
                 isPresented: $nowPlayingPresented,
@@ -60,20 +62,20 @@ struct RootView: View {
                 .environment(app)
         }
         .alert(
-            "Ошибка воспроизведения",
+            "Не получилось включить трек",
             isPresented: Bindable(app.audio).showError
         ) {
-            Button("ОК", role: .cancel) { }
+            Button("Закрыть", role: .cancel) { }
         } message: {
-            Text(app.audio.errorMessage ?? "Неизвестная ошибка")
+            Text(app.audio.errorMessage ?? "Попробуйте ещё раз или выберите другой трек.")
         }
         .onAppear {
             if CrashReporter.shared.lastCrashReport != nil {
                 showCrashReport = true
             }
         }
-        .alert("Crash Report", isPresented: $showCrashReport) {
-            Button("Скопировать и закрыть") {
+        .alert("Приложение упало в прошлый раз", isPresented: $showCrashReport) {
+            Button("Скопировать отчёт") {
                 if let report = CrashReporter.shared.lastCrashReport {
                     UIPasteboard.general.string = report
                 }
